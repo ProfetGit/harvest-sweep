@@ -1,0 +1,6 @@
+{
+  "harvestsweep.message.nothing_ripe": "Nothing ripe in reach",
+  "harvestsweep.message.protected": "%s crops are protected",
+  "harvestsweep.message.no_seed": "No seeds to replant",
+  "harvestsweep.message.inventory_full": "Inventory full"
+}

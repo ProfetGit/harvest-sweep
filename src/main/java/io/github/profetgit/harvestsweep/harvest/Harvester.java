@@ -1,0 +1,161 @@
+package io.github.profetgit.harvestsweep.harvest;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gamerules.GameRules;
+
+/** Breaks one ripe crop the way a player would (protection checks, drops, replant) without vanilla's 64 particles. */
+public final class Harvester {
+    private Harvester() {
+    }
+
+    public enum Outcome { OK, NOT_RIPE, PROTECTED, NO_SEED, CANT_REPLANT }
+
+    /** {@code items}: what the player gets (drops minus the replanted seed); {@code old}: the state before. */
+    public record Result(Outcome outcome, List<ItemStack> items, BlockState old) {
+        static Result of(Outcome o, BlockState old) {
+            return new Result(o, List.of(), old);
+        }
+    }
+
+    /** Spawn protection, interaction rules, world border, adventure can_break: the checks of a normal block break. */
+    public static boolean allowed(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        if (level.getServer().isUnderSpawnProtection(level, pos, player)) return false;
+        if (!level.mayInteract(player, pos)) return false;
+        return !player.blockActionRestricted(level, pos, player.gameMode());
+    }
+
+    /** True when a harvest could start here: ripe, enabled, allowed, and a seed is possible. */
+    public static Outcome check(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        if (!CropKind.ripe(level, pos, s)) return Outcome.NOT_RIPE;
+        if (!s.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return Outcome.NOT_RIPE;
+        if (!allowed(level, player, pos)) return Outcome.PROTECTED;
+        if (CropKind.replants(s) && !seedPossible(level, player, s, pos)) return Outcome.NO_SEED;
+        return Outcome.OK;
+    }
+
+    private static boolean seedPossible(ServerLevel level, ServerPlayer player, BlockState s, BlockPos pos) {
+        if (player.hasInfiniteMaterials()) return true;
+        if (dropsEnabled(level) && s.getBlock().getClass().getName().startsWith("net.minecraft.")) return true;
+        return io.github.profetgit.harvestsweep.Config.get().replantFromInventory
+            && inventorySeed(player, s.getCloneItemStack(level, pos, false).getItem()) >= 0;
+    }
+
+    public static boolean dropsEnabled(ServerLevel level) {
+        return level.getGameRules().get(GameRules.BLOCK_DROPS);
+    }
+
+    private static int inventorySeed(ServerPlayer player, Item seed) {
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.isEmpty() && st.is(seed)) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Breaks and replants the crop at {@code pos}. {@code tool} is the snapshot used for the loot roll (empty = bare
+     * hand). Does not deliver the items; see {@link #deliver}.
+     */
+    public static Result harvest(ServerLevel level, ServerPlayer player, BlockPos pos, ItemStack tool) {
+        BlockState old = level.getBlockState(pos);
+        Outcome pre = check(level, player, pos);
+        if (pre != Outcome.OK) {
+            return Result.of(pre, old);
+        }
+        if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, old, null)) {
+            return Result.of(Outcome.PROTECTED, old);
+        }
+        boolean creative = player.hasInfiniteMaterials();
+        List<ItemStack> drops = new ArrayList<>();
+        if (!creative && dropsEnabled(level)) {
+            drops.addAll(Block.getDrops(old, level, pos, null, player, tool));
+        }
+        BlockState next = CropKind.replant(old);
+        boolean replant = CropKind.replants(old);
+        if (replant) {
+            Item seed = old.getCloneItemStack(level, pos, false).getItem();
+            boolean took = creative;
+            if (!took) {
+                for (ItemStack d : drops) {
+                    if (!d.isEmpty() && d.is(seed)) {
+                        d.shrink(1);
+                        took = true;
+                        break;
+                    }
+                }
+            }
+            int invSlot = -1;
+            if (!took && io.github.profetgit.harvestsweep.Config.get().replantFromInventory) {
+                invSlot = inventorySeed(player, seed);
+                took = invSlot >= 0;
+            }
+            if (!took || !next.canSurvive(level, pos)) {
+                return Result.of(took ? Outcome.CANT_REPLANT : Outcome.NO_SEED, old);
+            }
+            if (invSlot >= 0) player.getInventory().getItem(invSlot).shrink(1);
+        }
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, old), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+            5, 0.25, 0.25, 0.25, 0.05);
+        level.setBlock(pos, next, Block.UPDATE_ALL);
+        PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, old, null);
+        player.awardStat(Stats.BLOCK_MINED.get(old.getBlock()));
+        if (!creative) player.causeFoodExhaustion(0.005F);
+        drops.removeIf(ItemStack::isEmpty);
+        return new Result(Outcome.OK, drops, old);
+    }
+
+    /**
+     * Merges {@code items} per item, spawns them at the crop owned by the player and runs the vanilla pickup path.
+     * With {@code pickup} false (the player is gone) they are plain ground items. Returns true when something did not fit.
+     */
+    public static boolean deliver(ServerLevel level, ServerPlayer player, BlockPos pos, List<ItemStack> items, boolean pickup) {
+        List<ItemStack> merged = new ArrayList<>();
+        for (ItemStack in : items) {
+            ItemStack rest = in.copy();
+            for (ItemStack m : merged) {
+                if (rest.isEmpty()) break;
+                if (ItemStack.isSameItemSameComponents(m, rest) && m.getCount() < m.getMaxStackSize()) {
+                    int move = Math.min(rest.getCount(), m.getMaxStackSize() - m.getCount());
+                    m.grow(move);
+                    rest.shrink(move);
+                }
+            }
+            if (!rest.isEmpty()) merged.add(rest);
+        }
+        boolean full = false;
+        for (ItemStack stack : merged) {
+            ItemEntity e = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.2, pos.getZ() + 0.5, stack);
+            e.setDeltaMovement(0, 0, 0);
+            e.setSilent(true);
+            if (pickup) {
+                e.setNoPickUpDelay();
+                e.setTarget(player.getUUID());
+            }
+            level.addFreshEntity(e);
+            if (pickup) {
+                e.playerTouch(player);
+                if (!e.isRemoved()) {
+                    full = true;
+                    io.github.profetgit.harvestsweep.sweep.Sweeps.releaseLater(level, e);
+                }
+            }
+        }
+        return full;
+    }
+}

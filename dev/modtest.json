@@ -1,0 +1,38 @@
+{
+  "id": "harvestsweep",
+  "user": "Farmer",
+  "out_prop": "harvestsweep.selftest",
+  "props": {
+    "harvestsweep.selftest.mode": "{mode}"
+  },
+  "defaults": {
+    "mode": "full"
+  },
+  "fabric_api": true,
+  "width": 1280,
+  "height": 720,
+  "timeout": 900,
+  "options": {
+    "fps": 60,
+    "volume": 0.0,
+    "render_distance": 6
+  },
+  "scenes_prop": "harvestsweep.selftest.scenes",
+  "scenes": ["yield", "spam", "decor", "hands", "perf"],
+  "smoke": ["smoke"],
+  "tiers": {
+    "quick": {
+      "unit": [],
+      "jobs": [{"mc": "26.3", "loader": "fabric", "scenes": "smoke"}]
+    },
+    "full": {
+      "unit": [":26.3-fabric:test"],
+      "jobs": [{"mc": "26.3", "loader": "fabric", "scenes": "all"}]
+    },
+    "release": {
+      "unit": [":26.3-fabric:test"],
+      "jobs": [{"mc": "26.3", "loader": "fabric", "scenes": "all"}]
+    }
+  },
+  "addons": {}
+}

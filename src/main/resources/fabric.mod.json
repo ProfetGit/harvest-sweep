@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "harvestsweep",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "${description}",
+  "authors": [
+    "${author}"
+  ],
+  "contact": {
+    "homepage": "${homepage}"
+  },
+  "license": "LicenseRef-All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "io.github.profetgit.harvestsweep.HarvestSweep"
+    ],
+    "client": [
+      "io.github.profetgit.harvestsweep.client.HarvestSweepClient"
+    ]
+  },
+  "mixins": [
+    "harvestsweep.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${fabric_loader}",
+    "fabric-api": "*",
+    "minecraft": "~${mc}",
+    "java": ">=25"
+  }
+}
