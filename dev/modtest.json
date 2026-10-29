@@ -20,7 +20,7 @@
     "render_distance": 6
   },
   "scenes_prop": "harvestsweep.selftest.scenes",
-  "scenes": ["yield", "spam", "decor", "hands", "perf", "stalks", "beat"],
+  "scenes": ["yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20", "stalks", "beat"],
   "smoke": ["smoke"],
   "tiers": {
     "quick": {

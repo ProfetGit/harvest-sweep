@@ -138,7 +138,7 @@ final class Scenarios {
             stand(player(srv));
         }).waitTicks(60);
         String only = System.getProperty("harvestsweep.selftest.scenes", "all");
-        for (String name : List.of("smoke", "yield", "spam", "decor", "hands", "perf")) {
+        for (String name : List.of("smoke", "yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20")) {
             if (!(only.equals("all") ? !name.equals("smoke") : Arrays.asList(only.split(",")).contains(name))) continue;
             switch (name) {
                 case "smoke" -> smoke(s);
@@ -147,6 +147,7 @@ final class Scenarios {
                 case "decor" -> decor(s);
                 case "hands" -> hands(s);
                 case "perf" -> perf(s);
+                case "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20" -> Breadth.add(s, name);
                 default -> {
                 }
             }
@@ -240,9 +241,9 @@ final class Scenarios {
 
     // ---------------------------------------------------------------------------------------------------- yield
 
-    private record Kind(String name, Supplier<BlockState> ripe, Supplier<BlockState> floor) {}
+    record Kind(String name, Supplier<BlockState> ripe, Supplier<BlockState> floor) {}
 
-    private static final List<Kind> KINDS = List.of(
+    static final List<Kind> KINDS = List.of(
         new Kind("wheat", Scenarios::ripeWheat, Scenarios::farmland),
         new Kind("carrots", () -> Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, 7), Scenarios::farmland),
         new Kind("potatoes", () -> Blocks.POTATOES.defaultBlockState().setValue(CropBlock.AGE, 7), Scenarios::farmland),
@@ -255,7 +256,7 @@ final class Scenarios {
 
     private static final int N = 1000;
     /** Where the yield scene breaks things: off the field, so its fixtures (logs, stems) never touch it. */
-    private static final BlockPos PAD = new BlockPos(6, Y + 1, -4);
+    static final BlockPos PAD = new BlockPos(6, Y + 1, -4);
     private static final BlockPos PAD2 = new BlockPos(-6, Y + 1, -4);
 
     private static void yieldScene(Script s) {
@@ -345,7 +346,7 @@ final class Scenarios {
         report(s, "yield/no_hole_without_seed");
     }
 
-    private static void set(ServerLevel l, BlockPos pos, Kind k) {
+    static void set(ServerLevel l, BlockPos pos, Kind k) {
         l.setBlock(pos.below(), k.floor().get(), 2);
         if (k.name().equals("cocoa")) {
             l.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2);
