@@ -21,7 +21,11 @@
     ]
   },
   "mixins": [
-    "harvestsweep.mixins.json"
+    "harvestsweep.mixins.json",
+    {
+      "config": "harvestsweep.client.mixins.json",
+      "environment": "client"
+    }
   ],
   "depends": {
     "fabricloader": ">=${fabric_loader}",

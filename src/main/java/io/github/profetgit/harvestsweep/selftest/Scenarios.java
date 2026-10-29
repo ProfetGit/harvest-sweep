@@ -151,6 +151,7 @@ final class Scenarios {
                 }
             }
         }
+        ClientScenes.append(s, only);
         return s;
     }
 
@@ -733,6 +734,7 @@ final class Scenarios {
      * target) and reports what it saw. It never sends anything a vanilla client would not: the mod's client side is an empty stub.
      */
     static Script multiplayer(String role) {
+        if (role.equals("modded")) return ClientScenes.multiplayer();
         Script s = new Script();
         int[] ticks = {0};
         boolean[] swung = {false};

@@ -33,6 +33,8 @@ public record Hello(int version) implements CustomPacketPayload {
 
     public static void register() {
         PayloadTypeRegistry.serverboundPlay().register(TYPE, CODEC);
+        SweepPayload.register();
+        ConfigPayload.register();
         ServerPlayNetworking.registerGlobalReceiver(TYPE, (msg, ctx) -> ctx.server().execute(() -> MODDED.put(ctx.player().getUUID(), msg.version())));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> MODDED.remove(handler.getPlayer().getUUID()));
     }

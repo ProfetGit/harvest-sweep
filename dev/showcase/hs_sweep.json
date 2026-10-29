@@ -1,0 +1,50 @@
+{
+ "name": "hs_sweep",
+ "mc": "26.3",
+ "skin": "profet",
+ "world": {
+  "name": "Tidy Pockets showcase",
+  "seed": "profet-showcase",
+  "commands": [
+   "forceload add -224 -384 31 -129",
+   "!sleep 45",
+   "fill -158 93 -302 -136 106 -278 air",
+   "fill -158 92 -302 -136 92 -278 grass_block",
+   "fill -158 88 -302 -136 91 -278 dirt",
+   "setworldspawn -146 93 -290"
+  ]
+ },
+ "exclude_mods": [
+  "EnchantedVeinminer-*.jar",
+  "EnchantedTimber-*.jar"
+ ],
+ "script": {
+  "fps": 60,
+  "length": 3.5,
+  "settle": 40,
+  "hud": false,
+  "sway": 0.0,
+  "setup": [
+   "gamerule advance_time false",
+   "gamerule advance_weather false",
+   "gamerule spawn_mobs false",
+   "time set 11500",
+   "weather clear",
+   "gamemode survival",
+   "clear @s",
+   "kill @e[type=item]",
+   "fill -150 92 -292 -142 92 -282 farmland[moisture=7]",
+   "fill -150 93 -292 -142 93 -282 wheat[age=7]",
+   "item replace entity @s weapon.mainhand with netherite_hoe",
+   "tp @s -146.5 93 -295.5 0 30"
+  ],
+  "camera": [
+   {"t": -0.3, "look": [-146.5, 93.2, -289.5]},
+   {"t": 0.4, "look": [-146.5, 93.2, -289.5]}
+  ],
+  "events": [
+   {"t": 0.5, "key": "use", "down": true},
+   {"t": 0.56, "key": "use", "down": false}
+  ]
+ }
+}

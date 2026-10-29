@@ -1,0 +1,270 @@
+package io.github.profetgit.harvestsweep.client.anim;
+
+import io.github.profetgit.harvestsweep.client.Synced;
+import io.github.profetgit.harvestsweep.harvest.CropKind;
+import io.github.profetgit.harvestsweep.net.ConfigPayload;
+import io.github.profetgit.harvestsweep.net.SweepPayload;
+import io.github.profetgit.harvestsweep.sweep.Arc;
+import io.github.profetgit.harvestsweep.sweep.Tiers;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectUtil;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+
+/**
+ * The sweeper's own client (PRD 5.5, 5.6): predicts a sweep from the local click when the shared arc function finds ripe
+ * crops (the server's config as synced, cooldown from the last sweep), swings and starts the stalks at their wave ticks,
+ * and drives the first-person pose. The server's {@code sweep} payload then confirms; a predicted stalk the server did
+ * not list rises back over 3 ticks. Without a synced config (vanilla server) nothing is predicted.
+ */
+public final class Sweeper {
+    public static boolean firstPerson = !"off".equals(System.getProperty("harvestsweep.firstperson"));
+
+    private static final class Pred {
+        final BlockPos pos;
+        final int fire;
+        boolean fired, confirmed;
+
+        Pred(BlockPos pos, int fire) {
+            this.pos = pos;
+            this.fire = fire;
+        }
+    }
+
+    private static final List<Pred> PRED = new ArrayList<>();
+    private static InteractionHand hand = InteractionHand.MAIN_HAND;
+    private static int startTick = Integer.MIN_VALUE / 2, swing, contact, lastStart = Integer.MIN_VALUE / 2, deadline;
+    private static boolean predicted, pending;
+    private static int dir;
+    private static boolean fromRight;
+
+    /** Probes for the tests. */
+    public static int clicks, predictedSweeps, confirmedCells, revertedCells;
+    public static int lastClickTick = -1, lastContactTick = -1, lastFirstStalkTick = -1;
+    public static float lastSwing;
+
+    private Sweeper() {
+    }
+
+    public static void register() {
+        UseBlockCallback.EVENT.register(Sweeper::onUse);
+    }
+
+    public static void reset() {
+        PRED.clear();
+        startTick = lastStart = Integer.MIN_VALUE / 2;
+        predicted = pending = false;
+    }
+
+    public static int swingTicks(LocalPlayer p, ItemStack hoe) {
+        int d = hoe.getInteractAnimation().duration();
+        if (MobEffectUtil.hasDigSpeed(p)) return Math.max(1, d - (1 + MobEffectUtil.getDigSpeedAmplification(p)));
+        if (p.hasEffect(MobEffects.MINING_FATIGUE)) return d + (1 + p.getEffect(MobEffects.MINING_FATIGUE).getAmplifier()) * 2;
+        return d;
+    }
+
+    private static InteractionResult onUse(Player player, Level world, InteractionHand h, BlockHitResult hit) {
+        if (!world.isClientSide() || h != InteractionHand.MAIN_HAND || !(player instanceof LocalPlayer lp) || !(world instanceof ClientLevel level)) return InteractionResult.PASS;
+        try {
+            predict(lp, level, hit.getBlockPos());
+        } catch (RuntimeException e) {
+            io.github.profetgit.harvestsweep.HarvestSweep.LOG.warn("sweep prediction failed: {}", e.toString());
+        }
+        return InteractionResult.PASS;
+    }
+
+    private static void predict(LocalPlayer p, ClientLevel level, BlockPos clicked) {
+        ConfigPayload cfg = Synced.get();
+        if (cfg == null || !cfg.sweep() || !Stalks.enabled() || p.isSpectator() || p.isShiftKeyDown()) return;
+        BlockState st = level.getBlockState(clicked);
+        if (!CropKind.supported(st) || !CropKind.ripe(level, clicked, st)) return;
+        ItemStack main = p.getMainHandItem(), off = p.getOffhandItem();
+        InteractionHand hoeHand;
+        if (Tiers.isHoe(main)) hoeHand = InteractionHand.MAIN_HAND;
+        else if (main.isEmpty() && Tiers.isHoe(off)) hoeHand = InteractionHand.OFF_HAND;
+        else return;
+        int now = Stalks.ticks();
+        if (now < lastStart + cfg.cooldownTicks()) return;
+        ItemStack hoe = p.getItemInHand(hoeHand);
+        int tier = Tiers.of(hoe);
+        int d = Arc.snap(p.getXRot() > 89F ? p.yBodyRot : p.getYRot());
+        boolean feet = cfg.originFeet();
+        int ox = feet ? p.blockPosition().getX() : clicked.getX();
+        int oz = feet ? p.blockPosition().getZ() : clicked.getZ();
+        boolean right = (hoeHand == InteractionHand.MAIN_HAND) == (p.getMainArm() == HumanoidArm.RIGHT);
+        List<Arc.Cell> band = Arc.capped(Arc.cells(d, cfg.width()[tier - 1], cfg.depth()[tier - 1], ox, oz, feet ? 1 : 0, right), cfg.maxCrops(), ox, oz);
+        List<Arc.Cell> kept = new ArrayList<>();
+        List<BlockPos> positions = new ArrayList<>();
+        for (Arc.Cell c : band) {
+            int y = Arc.pickY(clicked.getY(), cfg.yRange(), yy -> {
+                BlockPos bp = new BlockPos(c.x(), yy, c.z());
+                BlockState bs = level.getBlockState(bp);
+                return CropKind.supported(bs) && CropKind.ripe(level, bp, bs) && !Stalks.holds(bp);
+            });
+            if (y == Integer.MIN_VALUE) continue;
+            BlockPos pos = new BlockPos(c.x(), y, c.z());
+            if (!p.isWithinBlockInteractionRange(pos, 1.0)) continue;
+            kept.add(c);
+            positions.add(pos);
+        }
+        if (kept.isEmpty()) return;
+        int s = swingTicks(p, hoe);
+        int[] col = Arc.columnIndex(kept);
+        int columns = col[col.length - 1] + 1;
+        PRED.clear();
+        for (int i = 0; i < kept.size(); i++) {
+            PRED.add(new Pred(positions.get(i), now + Arc.columnTick(s, cfg.strikeStart(), cfg.strikeEnd(), col[i], columns)));
+        }
+        begin(hoeHand, s, Arc.contactTick(s, cfg.strikeStart()), true, now);
+        dir = d;
+        fromRight = right;
+        p.swing(hoeHand, hoe.getInteractAnimation(), false);
+        pending = true;
+        deadline = now + 8 + 2 * latencyTicks();
+        clicks++;
+        predictedSweeps++;
+        lastClickTick = now;
+        lastContactTick = now + contact;
+    }
+
+    private static int latencyTicks() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getConnection() == null || mc.player == null) return 0;
+        var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+        return info == null ? 0 : (info.getLatency() + 49) / 50;
+    }
+
+    private static void begin(InteractionHand h, int s, int c, boolean pred, int now) {
+        hand = h;
+        swing = s;
+        contact = c;
+        startTick = now;
+        lastStart = now;
+        predicted = pred;
+        lastSwing = s;
+    }
+
+    /** A sweep payload arrived: the sweeper's own client confirms or starts it late; everyone else's only feeds the stalks. */
+    public static void onPayload(SweepPayload p) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || p.sweeper() != mc.player.getId()) {
+            Stalks.registerAll(p);
+            return;
+        }
+        int now = Stalks.ticks();
+        pending = false;
+        if (predicted && now - startTick <= 40) {
+            Iterator<Pred> it = PRED.iterator();
+            while (it.hasNext()) {
+                Pred pr = it.next();
+                boolean listed = false;
+                for (SweepPayload.Cell c : p.cells()) {
+                    if (p.pos(c).equals(pr.pos)) {
+                        listed = true;
+                        break;
+                    }
+                }
+                if (listed) {
+                    pr.confirmed = true;
+                    confirmedCells++;
+                    Stalks.confirm(pr.pos);
+                } else {
+                    revertedCells++;
+                    Stalks.revert(pr.pos);
+                    it.remove();
+                }
+            }
+            // cells the server took that were not predicted fall from their block updates
+            for (SweepPayload.Cell c : p.cells()) {
+                BlockPos pos = p.pos(c);
+                boolean had = false;
+                for (Pred pr : PRED) if (pr.pos.equals(pos)) had = true;
+                if (!had) Stalks.register(p, c);
+            }
+            return;
+        }
+        // not predicted (local check failed or the server decided differently): the pose starts now, the swing echo is vanilla's
+        begin(p.mainHand() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND, p.swing(), p.contact(), false, now);
+        dir = p.dir();
+        fromRight = p.fromRight();
+        Stalks.registerAll(p);
+    }
+
+    public static void tick(Minecraft mc) {
+        if (mc.level == null) {
+            reset();
+            return;
+        }
+        int now = Stalks.ticks();
+        if (PRED.isEmpty() && !pending) return;
+        ClientLevel level = mc.level;
+        Iterator<Pred> it = PRED.iterator();
+        while (it.hasNext()) {
+            Pred pr = it.next();
+            if (!pr.fired && now >= pr.fire) {
+                pr.fired = true;
+                BlockState old = level.getBlockState(pr.pos);
+                if (CropKind.supported(old) && Stalks.startPredicted(level, pr.pos, old, CropKind.replant(old), dir, fromRight)) {
+                    if (pr.confirmed) Stalks.confirm(pr.pos);
+                    if (lastFirstStalkTick < 0 || lastFirstStalkTick < lastClickTick) lastFirstStalkTick = now;
+                } else {
+                    it.remove();
+                    continue;
+                }
+            }
+            if (pr.confirmed && pr.fired && now > pr.fire + 40) it.remove();
+        }
+        if (pending && now > deadline) {
+            pending = false;
+            for (Pred pr : PRED) {
+                if (!pr.confirmed) {
+                    revertedCells++;
+                    Stalks.revert(pr.pos);
+                }
+            }
+            PRED.removeIf(pr -> !pr.confirmed);
+        }
+    }
+
+    /** True while the sweeper's own swing is being posed by us. */
+    public static boolean poseActive() {
+        // a little past our swing: vanilla's own swing of the same click can outlast it by a tick and would draw its tail
+        return firstPerson && Stalks.enabled() && Stalks.ticks() - startTick < swing + 2;
+    }
+
+    public static InteractionHand hand() {
+        return hand;
+    }
+
+    public static float tau(float partial) {
+        return Stalks.ticks() + partial - startTick;
+    }
+
+    public static int swing() {
+        return swing;
+    }
+
+    public static int contact() {
+        return contact;
+    }
+
+    /** The server's own swing packet for a swing we already play: dropped so it cannot restart the animation. */
+    public static boolean swallowEcho(int entityId) {
+        Minecraft mc = Minecraft.getInstance();
+        return predicted && mc.player != null && mc.player.getId() == entityId && Stalks.ticks() - startTick <= Math.max(swing, 6) + 2 * latencyTicks() + 4;
+    }
+}

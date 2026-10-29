@@ -3,10 +3,12 @@
   "user": "Farmer",
   "out_prop": "harvestsweep.selftest",
   "props": {
-    "harvestsweep.selftest.mode": "{mode}"
+    "harvestsweep.selftest.mode": "{mode}",
+    "harvestsweep.approach": "{approach}"
   },
   "defaults": {
-    "mode": "full"
+    "mode": "full",
+    "approach": "A"
   },
   "fabric_api": true,
   "width": 1280,
@@ -18,7 +20,7 @@
     "render_distance": 6
   },
   "scenes_prop": "harvestsweep.selftest.scenes",
-  "scenes": ["yield", "spam", "decor", "hands", "perf"],
+  "scenes": ["yield", "spam", "decor", "hands", "perf", "stalks", "beat"],
   "smoke": ["smoke"],
   "tiers": {
     "quick": {
@@ -34,5 +36,10 @@
       "jobs": [{"mc": "26.3", "loader": "fabric", "scenes": "all"}]
     }
   },
-  "addons": {}
+  "addons": {
+    "sodium": {"profile": {"26.3": "Fabric 26.3"}, "mods": ["sodium-*.jar"], "packs": []},
+    "profile": {"profile": {"26.3": "Fabric 26.3"}, "mods": ["sodium-*.jar", "iris-*.jar", "entityculling-*.jar", "punchy-*.jar", "ferritecore-*.jar"], "packs": []},
+    "shaders": {"profile": {"26.3": "Fabric 26.3"}, "mods": ["sodium-*.jar", "iris-*.jar", "entityculling-*.jar", "punchy-*.jar", "ferritecore-*.jar"], "packs": [], "shaders": true},
+    "punchy": {"profile": {"26.3": "Fabric 26.3"}, "mods": ["punchy-*.jar"], "packs": []}
+  }
 }

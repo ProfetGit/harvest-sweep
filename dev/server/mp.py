@@ -52,8 +52,9 @@ def jar(mc: str) -> Path:
 class JitterProxy:
     """listen -> server, both directions delayed by random 0..jitter ms per piece, order kept, chunks cut into pieces."""
 
-    def __init__(self, listen: int, target: int, jitter_ms: int):
+    def __init__(self, listen: int, target: int, jitter_ms: int, latency_ms: int = 0):
         self.listen, self.target, self.jitter = listen, target, jitter_ms / 1000
+        self.delay = latency_ms / 2000
         self.pieces = 0
         self.loop = asyncio.new_event_loop()
         self.ready = threading.Event()
@@ -67,7 +68,46 @@ class JitterProxy:
         self.ready.set()
         self.loop.run_forever()
 
+    async def _timed(self, r, w):
+        """Fixed one-way delay (half the round trip) per chunk, order kept; the pieces and jitter apply on the way out."""
+        q = asyncio.Queue()
+
+        async def reader():
+            try:
+                while data := await r.read(65536):
+                    await q.put((self.loop.time() + self.delay, data))
+            except (ConnectionError, asyncio.CancelledError):
+                pass
+            await q.put(None)
+
+        task = asyncio.ensure_future(reader())
+        try:
+            while (item := await q.get()) is not None:
+                due, data = item
+                wait = due - self.loop.time()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                i = 0
+                while i < len(data):
+                    n = random.choice([1, 3, 17, 64, 400, len(data)])
+                    w.write(data[i:i + n])
+                    await w.drain()
+                    i += n
+                    self.pieces += 1
+                    if self.jitter:
+                        await asyncio.sleep(random.random() * self.jitter)
+        except (ConnectionError, asyncio.CancelledError):
+            pass
+        finally:
+            task.cancel()
+            try:
+                w.close()
+            except Exception:
+                pass
+
     async def _pipe(self, r, w):
+        if self.delay:
+            return await self._timed(r, w)
         try:
             while data := await r.read(65536):
                 i = 0
@@ -152,7 +192,7 @@ def wait_log(path: Path, pattern: str, timeout: float) -> bool:
     return False
 
 
-def run(mc: str, port: int, jitter_ms: int) -> tuple[bool, list[str]]:
+def run(mc: str, port: int, jitter_ms: int, latency_ms: int = 0, mode: str = "mp-vanilla") -> tuple[bool, list[str]]:
     work = HERE / ".work" / f"mp-{mc}"
     shutil.rmtree(work, ignore_errors=True)
     notes, ok, result = [], True, {}
@@ -163,8 +203,8 @@ def run(mc: str, port: int, jitter_ms: int) -> tuple[bool, list[str]]:
         try:
             if not srv.wait(r"Done \(\d", 240):
                 return False, ["server did not start"] + ms.tail(srv.log)
-            proxy = JitterProxy(port, port + 1, jitter_ms)
-            props = {"harvestsweep.selftest": str(work / "out-client"), "harvestsweep.selftest.mode": "mp-vanilla", "modtest.audit": "1"}
+            proxy = JitterProxy(port, port + 1, jitter_ms, latency_ms)
+            props = {"harvestsweep.selftest": str(work / "out-client"), "harvestsweep.selftest.mode": mode, "modtest.audit": "1"}
 
             def run_client():
                 result["r"] = client.run(mc=mc, loader="fabric", out=work / "out-client", game=work / "game-client", mod_jars=[mod],
@@ -197,7 +237,7 @@ def run(mc: str, port: int, jitter_ms: int) -> tuple[bool, list[str]]:
     if not r or not r["results"]:
         ok = False
         notes.append("FAIL client: no results" + (f" ({'; '.join(r['notes'])})" if r else ""))
-    notes.append(f"INFO proxy cut the traffic into {proxy.pieces if proxy else 0} pieces, jitter up to {jitter_ms} ms")
+    notes.append(f"INFO proxy cut the traffic into {proxy.pieces if proxy else 0} pieces, jitter up to {jitter_ms} ms, round trip +{latency_ms} ms")
     stext = srv.text()
     for who, why in re.findall(r"(Farmer) lost connection: (.*)", stext):
         if "Disconnected" not in why and "Server closed" not in why:
@@ -218,8 +258,10 @@ def main() -> None:
     ap.add_argument("--mc", default="26.3")
     ap.add_argument("--port", type=int, default=25681)
     ap.add_argument("--jitter-ms", type=int, default=80)
+    ap.add_argument("--latency-ms", type=int, default=0, help="fixed round-trip delay added by the proxy")
+    ap.add_argument("--mode", default="mp-vanilla", help="client script: mp-vanilla (wire-equal to vanilla) or mp-modded (prediction and stalk timing)")
     a = ap.parse_args()
-    ok, notes = run(a.mc, a.port, a.jitter_ms)
+    ok, notes = run(a.mc, a.port, a.jitter_ms, a.latency_ms, a.mode)
     for n in notes:
         print(n)
     print(f"mp {a.mc}: {'PASS' if ok else 'FAIL'}")

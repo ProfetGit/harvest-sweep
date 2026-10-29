@@ -238,6 +238,8 @@ public final class Sweeps {
         COOLDOWN.put(p.getUUID(), now + cfg.cooldownTicks);
         st.waves.add(new Wave(p.getUUID(), now, snapshot, cells, Arc.contactTick(swing, cfg.strikeStart), clicked));
         sweepsStarted++;
+        io.github.profetgit.harvestsweep.net.SweepPayload.send(level, p, hoeHand, clicked, dir, bladeFromRight, now, swing,
+            Arc.contactTick(swing, cfg.strikeStart), positions, cells.stream().mapToInt(c -> c.tick).toArray());
         return InteractionResult.SUCCESS_SERVER;
     }
 
