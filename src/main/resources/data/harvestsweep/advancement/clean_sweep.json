@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:husbandry/plant_seed",
+  "criteria": {
+    "sweep": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "harvestsweep.advancement.clean_sweep.description",
+      "fallback": "Harvest a whole row of crops with one swing of a hoe"
+    },
+    "icon": {
+      "id": "minecraft:netherite_hoe"
+    },
+    "title": {
+      "translate": "harvestsweep.advancement.clean_sweep.title",
+      "fallback": "Clean Sweep"
+    }
+  },
+  "requirements": [["sweep"]]
+}

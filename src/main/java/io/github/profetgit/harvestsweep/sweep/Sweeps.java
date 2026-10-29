@@ -1,6 +1,7 @@
 package io.github.profetgit.harvestsweep.sweep;
 
 import io.github.profetgit.harvestsweep.Config;
+import io.github.profetgit.harvestsweep.HarvestSweep;
 import io.github.profetgit.harvestsweep.harvest.CropKind;
 import io.github.profetgit.harvestsweep.harvest.Harvester;
 import java.util.ArrayList;
@@ -90,6 +91,10 @@ public final class Sweeps {
     public static long lastWaveNanos, maxWaveNanos, totalWaveNanos, waveTicks;
     /** Counters for tests. */
     public static int harvestedTotal, sweepsStarted;
+    /** Counters for tests: actionbar messages sent (and the last key), sweep thumps, crop-break sounds, sculk game events. */
+    public static int messagesSent, sweepSounds, breakSounds, gameEvents;
+    public static String lastMessageKey;
+    public static Component lastMessage;
 
     private Sweeps() {
     }
@@ -118,6 +123,11 @@ public final class Sweeps {
         return st == null ? 0 : st.waves.size();
     }
 
+    /** Test helper: forgets the 5 s actionbar gap. */
+    public static void clearMessages(ServerPlayer p) {
+        MESSAGE.remove(p.getUUID());
+    }
+
     public static void clearCooldown(ServerPlayer p) {
         COOLDOWN.remove(p.getUUID());
         GUARD.remove(p.getUUID());
@@ -137,7 +147,10 @@ public final class Sweeps {
         Long last = MESSAGE.get(p.getUUID());
         if (last != null && now - last < MESSAGE_GAP) return;
         MESSAGE.put(p.getUUID(), now);
-        p.sendOverlayMessage(Component.translatableWithFallback(key, fallback, args));
+        messagesSent++;
+        lastMessageKey = key;
+        lastMessage = Component.translatableWithFallback(key, fallback, args);
+        p.sendOverlayMessage(lastMessage);
     }
 
     private static void reasonMessage(ServerPlayer p, long now, int denied, int noSeed) {
@@ -169,7 +182,9 @@ public final class Sweeps {
         }
         deliver(level, p, pos, r, true);
         level.playSound(null, pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+        breakSounds++;
         level.gameEvent(p, GameEvent.BLOCK_DESTROY, Vec3.atCenterOf(pos));
+        gameEvents++;
         harvestedTotal++;
         return InteractionResult.SUCCESS_SERVER;
     }
@@ -238,7 +253,13 @@ public final class Sweeps {
         COOLDOWN.put(p.getUUID(), now + cfg.cooldownTicks);
         st.waves.add(new Wave(p.getUUID(), now, snapshot, cells, Arc.contactTick(swing, cfg.strikeStart), clicked));
         sweepsStarted++;
+        grantAdvancement(p);
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    private static void grantAdvancement(ServerPlayer p) {
+        var holder = p.level().getServer().getAdvancements().get(HarvestSweep.id("clean_sweep"));
+        if (holder != null) p.getAdvancements().award(holder, "sweep");
     }
 
     /** Test helper: runs every pending wave of {@code level} to its end now. */
@@ -296,8 +317,10 @@ public final class Sweeps {
             w.sounded = true;
             if (here) {
                 level.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+                sweepSounds++;
             }
             level.gameEvent(p, GameEvent.BLOCK_DESTROY, Vec3.atCenterOf(w.centre));
+            gameEvents++;
         }
         while (w.next < w.cells.size() && (w.cells.get(w.next).tick <= elapsed || !here)) {
             Cell c = w.cells.get(w.next++);
@@ -312,6 +335,7 @@ public final class Sweeps {
                     if (deliver(level, p, c.pos, r, here)) w.full = true;
                     if (w.broken++ % 3 == 0) {
                         level.playSound(null, c.pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.7F, 0.85F + 0.05F * w.broken);
+                        breakSounds++;
                     }
                 }
                 case PROTECTED -> w.denied++;
