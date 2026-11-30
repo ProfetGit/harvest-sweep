@@ -66,10 +66,12 @@ public final class Hook {
     public static InteractionResult decide(ServerPlayer sp, ServerLevel level, BlockPos pos) {
         if (sp.isSpectator() || sp.isShiftKeyDown()) return InteractionResult.PASS;
         BlockState st = level.getBlockState(pos);
-        if (!CropKind.supported(st)) return InteractionResult.PASS;
-        if (!st.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return InteractionResult.PASS;
-        if (!CropKind.ripe(level, pos, st)) return InteractionResult.PASS;
         Config cfg = Config.get();
+        if (!CropKind.supported(st) || !CropKind.enabled(st, cfg.sugarCane, cfg.cactus, cfg.bamboo, cfg.berries)) return InteractionResult.PASS;
+        if (!st.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return InteractionResult.PASS;
+        pos = CropKind.anchor(level, pos);
+        st = level.getBlockState(pos);
+        if (!CropKind.ripe(level, pos, st)) return InteractionResult.PASS;
         ItemStack main = sp.getMainHandItem(), off = sp.getOffhandItem();
         InteractionHand hoeHand = null;
         if (Tiers.isHoe(main)) hoeHand = InteractionHand.MAIN_HAND;
@@ -78,7 +80,8 @@ public final class Hook {
         boolean fake = sp instanceof FakePlayer;
         if (fake && !cfg.fakePlayers) return InteractionResult.PASS;
         if (hoeHand != null && !fake) return cfg.sweep ? Sweeps.sweep(sp, level, hoeHand, pos) : InteractionResult.PASS;
-        if (hoeHand != null) return cfg.single ? Sweeps.single(sp, level, pos) : InteractionResult.PASS;
+        // an empty hand on a crop with its own picking: its mod does it
+        if (CropKind.hasOwnHarvest(st)) return InteractionResult.PASS;
         return cfg.single ? Sweeps.single(sp, level, pos) : InteractionResult.PASS;
     }
 }

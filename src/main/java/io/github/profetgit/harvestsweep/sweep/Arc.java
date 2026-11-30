@@ -60,17 +60,6 @@ public final class Arc {
         return out;
     }
 
-    /** Keeps the {@code max} cells nearest the anchor (by distance), in blade order. */
-    public static List<Cell> capped(List<Cell> cells, int max, int ox, int oz) {
-        if (cells.size() <= max) return cells;
-        List<Cell> nearest = new ArrayList<>(cells);
-        nearest.sort(Comparator.comparingInt(c -> (c.x() - ox) * (c.x() - ox) + (c.z() - oz) * (c.z() - oz)));
-        List<Cell> keep = new ArrayList<>(nearest.subList(0, max));
-        List<Cell> out = new ArrayList<>();
-        for (Cell c : cells) if (keep.contains(c)) out.add(c);
-        return out;
-    }
-
     /**
      * Column/Y rule: the ripe crop closest to the clicked crop's Y within +-{@code yRange}; a tie goes to the upper one.
      * Returns the Y, or {@code Integer.MIN_VALUE} when the column has none.

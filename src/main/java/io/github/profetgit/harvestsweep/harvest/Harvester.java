@@ -1,9 +1,12 @@
 package io.github.profetgit.harvestsweep.harvest;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -11,11 +14,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Breaks one ripe crop the way a player would (protection checks, drops, replant) without vanilla's 64 particles. */
 public final class Harvester {
@@ -50,20 +58,25 @@ public final class Harvester {
 
     private static boolean seedPossible(ServerLevel level, ServerPlayer player, BlockState s, BlockPos pos) {
         if (player.hasInfiniteMaterials()) return true;
-        if (dropsEnabled(level) && s.getBlock().getClass().getName().startsWith("net.minecraft.")) return true;
+        // with drops on, the harvest itself finds out: a crop whose drops hold no seed is left standing
+        if (dropsEnabled(level) || CropKind.hasOwnHarvest(s)) return true;
         return io.github.profetgit.harvestsweep.Config.get().replantFromInventory
-            && inventorySeed(player, s.getCloneItemStack(level, pos, false).getItem()) >= 0;
+            && inventorySeed(player, s, s.getCloneItemStack(level, pos, false).getItem()) >= 0;
     }
 
     public static boolean dropsEnabled(ServerLevel level) {
         return level.getGameRules().get(GameRules.BLOCK_DROPS);
     }
 
-    private static int inventorySeed(ServerPlayer player, Item seed) {
+    /** The crop's pick item, or any item that places the crop (modded crops don't always report one). */
+    private static boolean isSeed(ItemStack st, BlockState crop, Item seed) {
+        return !st.isEmpty() && (st.is(seed) || st.getItem() instanceof BlockItem item && item.getBlock() == crop.getBlock());
+    }
+
+    private static int inventorySeed(ServerPlayer player, BlockState crop, Item seed) {
         Inventory inv = player.getInventory();
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
-            ItemStack st = inv.getItem(i);
-            if (!st.isEmpty() && st.is(seed)) return i;
+            if (isSeed(inv.getItem(i), crop, seed)) return i;
         }
         return -1;
     }
@@ -78,8 +91,24 @@ public final class Harvester {
         if (pre != Outcome.OK) {
             return Result.of(pre, old);
         }
+        if (CropKind.isTall(old)) return cut(level, player, pos, old, tool);
         if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, old, null)) {
             return Result.of(Outcome.PROTECTED, old);
+        }
+        // a crop with its own right-click picking is picked its mod's way (it usually keeps the plant and drops the fruit)
+        if (CropKind.hasOwnHarvest(old)) {
+            Set<ItemEntity> before = new HashSet<>(itemsAround(level, pos));
+            if (old.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)).consumesAction()) {
+                PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, old, null);
+                // what the plant just dropped goes to the player like any other harvest
+                List<ItemStack> picked = new ArrayList<>();
+                for (ItemEntity e : itemsAround(level, pos)) {
+                    if (before.contains(e)) continue;
+                    picked.add(e.getItem().copy());
+                    e.discard();
+                }
+                return new Result(Outcome.OK, picked, old);
+            }
         }
         boolean creative = player.hasInfiniteMaterials();
         List<ItemStack> drops = new ArrayList<>();
@@ -93,7 +122,7 @@ public final class Harvester {
             boolean took = creative;
             if (!took) {
                 for (ItemStack d : drops) {
-                    if (!d.isEmpty() && d.is(seed)) {
+                    if (isSeed(d, old, seed)) {
                         d.shrink(1);
                         took = true;
                         break;
@@ -102,7 +131,7 @@ public final class Harvester {
             }
             int invSlot = -1;
             if (!took && io.github.profetgit.harvestsweep.Config.get().replantFromInventory) {
-                invSlot = inventorySeed(player, seed);
+                invSlot = inventorySeed(player, old, seed);
                 took = invSlot >= 0;
             }
             if (!took || !next.canSurvive(level, pos)) {
@@ -115,6 +144,37 @@ public final class Harvester {
         level.setBlock(pos, next, Block.UPDATE_ALL);
         PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, old, null);
         player.awardStat(Stats.BLOCK_MINED.get(old.getBlock()));
+        if (!creative) player.causeFoodExhaustion(0.005F);
+        drops.removeIf(ItemStack::isEmpty);
+        return new Result(Outcome.OK, drops, old);
+    }
+
+    private static List<ItemEntity> itemsAround(ServerLevel level, BlockPos pos) {
+        return level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1.5));
+    }
+
+    /**
+     * Cuts a tall plant at {@code pos}, top block first so nothing falls by itself, and leaves the bottom block. Each
+     * block passes the same protection checks as a break; the cut stops at the first one that is refused.
+     */
+    private static Result cut(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState old, ItemStack tool) {
+        boolean creative = player.hasInfiniteMaterials();
+        List<ItemStack> drops = new ArrayList<>();
+        List<BlockPos> column = CropKind.column(level, pos);
+        int taken = 0;
+        for (int i = column.size() - 1; i >= 0; i--) {
+            BlockPos at = column.get(i);
+            BlockState s = level.getBlockState(at);
+            if (!allowed(level, player, at) || !PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, at, s, null)) break;
+            if (!creative && dropsEnabled(level)) drops.addAll(Block.getDrops(s, level, at, null, player, tool));
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, at, s, null);
+            player.awardStat(Stats.BLOCK_MINED.get(s.getBlock()));
+            taken++;
+        }
+        if (taken == 0) return Result.of(Outcome.PROTECTED, old);
+        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, old), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+            5, 0.25, 0.25, 0.25, 0.05);
         if (!creative) player.causeFoodExhaustion(0.005F);
         drops.removeIf(ItemStack::isEmpty);
         return new Result(Outcome.OK, drops, old);

@@ -95,16 +95,6 @@ class ArcTest {
     }
 
     @Test
-    void capKeepsTheCellsNearestTheAnchor() {
-        List<Arc.Cell> cells = Arc.cells(0, 9, 5, 0, 0, 0, true);
-        assertEquals(45, cells.size());
-        List<Arc.Cell> capped = Arc.capped(cells, 21, 0, 0);
-        assertEquals(21, capped.size());
-        assertTrue(keys(capped).contains(0L));
-        for (Arc.Cell c : capped) assertTrue(cells.contains(c));
-    }
-
-    @Test
     void columnYRulePrefersTheClickedYThenUpperOnATie() {
         assertEquals(64, Arc.pickY(64, 1, y -> y == 64 || y == 65));
         assertEquals(65, Arc.pickY(64, 1, y -> y == 65 || y == 63), "tie goes up");
@@ -115,11 +105,28 @@ class ArcTest {
     }
 
     @Test
-    void tierPicksTheHighestTagElseTwo() {
+    void tierPicksTheStrongestTagElseNone() {
         assertEquals(5, Tiers.pick(t -> t == 5));
         assertEquals(4, Tiers.pick(t -> t == 4 || t == 1));
         assertEquals(1, Tiers.pick(t -> t == 1));
-        assertEquals(2, Tiers.pick(t -> false), "untagged hoe is tier 2");
+        assertEquals(6, Tiers.pick(t -> t == 6 || t == 1), "gold over wood");
+        assertEquals(7, Tiers.pick(t -> t == 7 || t == 2), "copper over stone");
+        assertEquals(3, Tiers.pick(t -> t == 3 || t == 7), "iron over copper");
+        assertEquals(0, Tiers.pick(t -> false));
+    }
+
+    @Test
+    void untaggedHoesAreSizedByMaterialThenDurability() {
+        assertEquals(Tiers.IRON, Tiers.infer("incorrect_for_iron_tool", 5000), "the material tag wins over durability");
+        assertEquals(Tiers.GOLD, Tiers.infer("incorrect_for_gold_tool", 32));
+        assertEquals(Tiers.NETHERITE, Tiers.infer("incorrect_for_netherite_tool", 10));
+        assertEquals(Tiers.WOOD, Tiers.infer("incorrect_for_bronze_tool", 60));
+        assertEquals(Tiers.STONE, Tiers.infer("", 131));
+        assertEquals(Tiers.COPPER, Tiers.infer("", 200));
+        assertEquals(Tiers.IRON, Tiers.infer("", 400));
+        assertEquals(Tiers.DIAMOND, Tiers.infer("", 1561));
+        assertEquals(Tiers.NETHERITE, Tiers.infer("", 4000));
+        assertEquals(Tiers.NETHERITE, Tiers.infer("", 0), "unbreakable");
     }
 
     @Test
@@ -133,15 +140,16 @@ class ArcTest {
         Config c = new Config();
         c.width = new int[] {2, 3, 5, 5, 12};
         c.depth = new int[] {0, 2, 2, 3, 9};
-        c.maxCropsPerSweep = 400;
         c.cooldownTicks = -4;
         c.clamp();
-        assertEquals(45, c.maxCropsPerSweep);
         assertEquals(0, c.cooldownTicks);
         assertEquals(1, c.width[0]);
         assertEquals(9, c.width[4]);
         assertEquals(5, c.depth[4]);
         assertEquals(1, c.depth[0]);
+        assertEquals(7, c.width.length);
+        assertEquals(c.width[0], c.width[5], "an old file's gold keeps wood's size");
+        assertEquals(c.depth[1], c.depth[6], "an old file's copper keeps stone's size");
     }
 
     @Test

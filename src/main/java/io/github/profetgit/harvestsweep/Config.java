@@ -8,7 +8,8 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /** config/harvestsweep.json; on a server the server's copy decides. Bad values are clamped and logged. */
 public final class Config {
-    public static final int TIERS = 5;
+    /** 1 wood, 2 stone, 3 iron, 4 diamond, 5 netherite, 6 gold, 7 copper (6 and 7 were added last, so old indices hold). */
+    public static final int TIERS = 7;
     public static final int VERSION = 1;
 
     public int version = VERSION;
@@ -16,17 +17,22 @@ public final class Config {
     public boolean single = true;
     /** Right-click with a hoe sweeps a band. */
     public boolean sweep = true;
-    /** Width (odd, 1-9) per tier 1..5. */
-    public int[] width = {3, 3, 5, 5, 7};
-    /** Depth (1-5) per tier 1..5. */
-    public int[] depth = {1, 2, 2, 3, 3};
+    /** Width (odd, 1-9) per tier. */
+    public int[] width = {3, 3, 5, 5, 7, 3, 3};
+    /** Depth (1-5) per tier. */
+    public int[] depth = {1, 2, 2, 3, 3, 1, 2};
     /** Terrace tolerance: a column's crop may sit this far above or below the clicked crop. */
     public int yRange = 1;
     public int cooldownTicks = 10;
-    public int maxCropsPerSweep = 21;
     public int durabilityPerSweep = 1;
     public boolean fakePlayers = false;
     public boolean replantFromInventory = true;
+    /** Tall plants, cut above their bottom block. Cactus and bamboo take real breaking by hand, so they start off. */
+    public boolean sugarCane = true;
+    public boolean cactus = false;
+    public boolean bamboo = false;
+    /** Sweet berry bushes and cave vines: picked by a hoe sweep. */
+    public boolean berries = true;
     /** "clicked" (the band starts at the clicked crop) or "feet" (it starts in front of the player). */
     public String arcOrigin = "clicked";
     /** Strike window as fractions of the swing length (contact at strikeStart). */
@@ -64,7 +70,14 @@ public final class Config {
         return Math.clamp(d, 1, 5);
     }
 
+    /** A five-tier file (gold shared wood's size, copper shared stone's) keeps its sizes. */
+    private static int[] addGoldAndCopper(int[] a) {
+        return a != null && a.length == 5 ? new int[] {a[0], a[1], a[2], a[3], a[4], a[0], a[1]} : a;
+    }
+
     public void clamp() {
+        width = addGoldAndCopper(width);
+        depth = addGoldAndCopper(depth);
         if (width == null || width.length != TIERS) width = new Config().width;
         if (depth == null || depth.length != TIERS) depth = new Config().depth;
         for (int i = 0; i < TIERS; i++) {
@@ -75,7 +88,6 @@ public final class Config {
         }
         yRange = Math.clamp(yRange, 0, 3);
         cooldownTicks = Math.clamp(cooldownTicks, 0, 200);
-        maxCropsPerSweep = Math.clamp(maxCropsPerSweep, 1, 45);
         durabilityPerSweep = Math.clamp(durabilityPerSweep, 0, 10);
         if (!"clicked".equals(arcOrigin) && !"feet".equals(arcOrigin)) arcOrigin = "clicked";
         strikeStart = Math.clamp(strikeStart, 0.1, 0.9);
@@ -89,14 +101,13 @@ public final class Config {
         try {
             if (key.startsWith("width.") || key.startsWith("depth.")) {
                 int tier = Integer.parseInt(key.substring(6));
-                if (tier < 1 || tier > TIERS) return "tier must be 1-5";
+                if (tier < 1 || tier > TIERS) return "tier must be 1-7 (1 wood, 2 stone, 3 iron, 4 diamond, 5 netherite, 6 gold, 7 copper)";
                 if (key.startsWith("width.")) c.width[tier - 1] = Integer.parseInt(value);
                 else c.depth[tier - 1] = Integer.parseInt(value);
             } else {
                 switch (key) {
                     case "cooldown" -> c.cooldownTicks = Integer.parseInt(value);
                     case "yRange" -> c.yRange = Integer.parseInt(value);
-                    case "max" -> c.maxCropsPerSweep = Integer.parseInt(value);
                     case "durability" -> c.durabilityPerSweep = Integer.parseInt(value);
                     case "origin" -> c.arcOrigin = value;
                     case "single" -> c.single = Boolean.parseBoolean(value);
@@ -105,7 +116,7 @@ public final class Config {
                     case "strikeStart" -> c.strikeStart = Double.parseDouble(value);
                     case "strikeEnd" -> c.strikeEnd = Double.parseDouble(value);
                     default -> {
-                        return "unknown key (width.N depth.N cooldown yRange max durability origin single sweep fakePlayers strikeStart strikeEnd)";
+                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep fakePlayers strikeStart strikeEnd)";
                     }
                 }
             }

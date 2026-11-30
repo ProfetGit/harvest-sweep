@@ -9,7 +9,10 @@
     "ClientPacketListenerMixin",
     "FirstPersonHandsMixin",
     "FrameProbeMixin",
-    "LevelRendererMixin"
+    "IrisShadowRendererMixin",
+    "LevelRendererMixin",
+    "MovingBlockFeatureRendererMixin",
+    "RenderTypeFeatureRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

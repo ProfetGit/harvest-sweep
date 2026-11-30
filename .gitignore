@@ -16,3 +16,7 @@ versions/*/saves/
 versions/*/*.json
 versions/*/*.txt
 versions/*/crash-reports/
+dev/icon/frames/
+dev/icon/review/
+dev/icon/.tab
+dev/icon/pose.json

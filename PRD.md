@@ -105,18 +105,19 @@ The M1 `hands` scene generates its cases from this table.
   uses the body yaw.
   Riding (horse, camel) works with the rider's yaw; the mount doesn't move.
 - Arc size by tier, width × depth (guess, tune at feel check 1). Tiers come from item tags
-  `#harvestsweep:tier_1` … `tier_5` that list the vanilla hoes; in 26.3 a hoe's material isn't readable from the
-  stack. A hoe in `#minecraft:hoes` with no tier tag counts as tier 2.
+  `#harvestsweep:tier_1` … `tier_7` (6 gold and 7 copper have their own size since 2026-11-30; defaults as wood and stone) that list the vanilla hoes; in 26.3 a hoe's material isn't readable from the
+  stack. A hoe with no tier tag (modded) is sized by its tool material tag, else its durability (`Tiers.infer`). Hoes are `#minecraft:hoes` or anything that tills like a hoe.
 
 | Tier | Vanilla hoes | Width | Depth | Max crops |
 |---|---|---|---|---|
-| 1 | wood, gold | 3 | 1 | 3 |
-| 2 | stone, copper | 3 | 2 | 6 |
+| 1 | wood | 3 | 1 | 3 |
+| 6 | gold | 3 | 1 | 3 |
+| 2 | stone | 3 | 2 | 6 |
+| 7 | copper | 3 | 2 | 6 |
 | 3 | iron | 5 | 2 | 10 |
 | 4 | diamond | 5 | 3 | 15 |
 | 5 | netherite | 7 | 3 | 21 |
-- One cap everywhere: `maxCropsPerSweep` (default 21, clamp 45) bounds the cells, the payload, the animated stalks
-  and the per-sweep cost.
+- No separate crop cap (removed 2026-11-30): width and depth alone bound a sweep (at most 9 x 5, 46 cells on a diagonal).
 - Each cell is one x,z column. Its candidate is the ripe crop closest to the clicked crop's Y within −1 … +1
   (terraces); a tie goes to the upper one. A cell must be within the player's block reach + 1. Cells outside are
   dropped, never moved.
@@ -155,7 +156,10 @@ The M1 `hands` scene generates its cases from this table.
 | nether wart | age 3 | age 0 |
 | cocoa | age 2 | `setValue(AGE, 0)` on the old state, facing kept |
 | melon, pumpkin | an attached stem faces the block | none (the stem stays and straightens by itself) |
-| `#harvestsweep:harvestable` (modded non-CropBlock with an `age` property) | age at the property's max | age 0 |
+| plant with an `age` property (modded, no CropBlock) | age at the property's max, and tagged or on farmland | youngest age |
+| fruit of any stem (modded gourds) | its own attached stem faces it | none |
+| crop with its own right-click picking (modded vines) | as above | its mod's picking is run; empty hand left to the mod |
+| two-block-tall plants | never | — |
 | `#harvestsweep:excluded` | never | — |
 - Drops are the vanilla loot table, rolled with the snapshotted tool (Fortune applies; Silk Touch on melon gives
   the melon block, as in vanilla). An empty hand rolls with no tool.

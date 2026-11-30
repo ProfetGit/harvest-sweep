@@ -1,5 +1,6 @@
 package io.github.profetgit.harvestsweep.client.anim;
 
+import io.github.profetgit.harvestsweep.client.ClientConfig;
 import io.github.profetgit.harvestsweep.client.Synced;
 import io.github.profetgit.harvestsweep.harvest.CropKind;
 import io.github.profetgit.harvestsweep.net.ConfigPayload;
@@ -34,13 +35,23 @@ import net.minecraft.world.phys.BlockHitResult;
 public final class Sweeper {
     public static boolean firstPerson = !"off".equals(System.getProperty("harvestsweep.firstperson"));
 
+    private static boolean posing() {
+        return firstPerson && ClientConfig.get().firstPersonSweep;
+    }
+
     private static final class Pred {
         final BlockPos pos;
+        /** The cell the server lists: {@code pos}, or for the upper blocks of a tall plant its cut block. */
+        final BlockPos cell;
+        final int segment, above;
         final int fire;
         boolean fired, confirmed;
 
-        Pred(BlockPos pos, int fire) {
+        Pred(BlockPos pos, BlockPos cell, int segment, int above, int fire) {
             this.pos = pos;
+            this.cell = cell;
+            this.segment = segment;
+            this.above = above;
             this.fire = fire;
         }
     }
@@ -89,9 +100,12 @@ public final class Sweeper {
 
     private static void predict(LocalPlayer p, ClientLevel level, BlockPos clicked) {
         ConfigPayload cfg = Synced.get();
-        if (cfg == null || !cfg.sweep() || !Stalks.enabled() || p.isSpectator() || p.isShiftKeyDown()) return;
+        if (cfg == null || !cfg.sweep() || !(Stalks.enabled() || posing()) || p.isSpectator() || p.isShiftKeyDown()) return;
         BlockState st = level.getBlockState(clicked);
-        if (!CropKind.supported(st) || !CropKind.ripe(level, clicked, st)) return;
+        if (!CropKind.supported(st) || !CropKind.enabled(st, cfg.sugarCane(), cfg.cactus(), cfg.bamboo(), cfg.berries())) return;
+        clicked = CropKind.anchor(level, clicked);
+        st = level.getBlockState(clicked);
+        if (!CropKind.ripe(level, clicked, st)) return;
         ItemStack main = p.getMainHandItem(), off = p.getOffhandItem();
         InteractionHand hoeHand;
         if (Tiers.isHoe(main)) hoeHand = InteractionHand.MAIN_HAND;
@@ -106,14 +120,16 @@ public final class Sweeper {
         int ox = feet ? p.blockPosition().getX() : clicked.getX();
         int oz = feet ? p.blockPosition().getZ() : clicked.getZ();
         boolean right = (hoeHand == InteractionHand.MAIN_HAND) == (p.getMainArm() == HumanoidArm.RIGHT);
-        List<Arc.Cell> band = Arc.capped(Arc.cells(d, cfg.width()[tier - 1], cfg.depth()[tier - 1], ox, oz, feet ? 1 : 0, right), cfg.maxCrops(), ox, oz);
+        List<Arc.Cell> band = Arc.cells(d, cfg.width()[tier - 1], cfg.depth()[tier - 1], ox, oz, feet ? 1 : 0, right);
         List<Arc.Cell> kept = new ArrayList<>();
         List<BlockPos> positions = new ArrayList<>();
+        int yRange = io.github.profetgit.harvestsweep.sweep.Sweeps.yRange(st, cfg.yRange());
+        int clickedY = clicked.getY();
         for (Arc.Cell c : band) {
-            int y = Arc.pickY(clicked.getY(), cfg.yRange(), yy -> {
+            int y = Arc.pickY(clickedY, yRange, yy -> {
                 BlockPos bp = new BlockPos(c.x(), yy, c.z());
                 BlockState bs = level.getBlockState(bp);
-                return CropKind.supported(bs) && CropKind.ripe(level, bp, bs) && !Stalks.holds(bp);
+                return CropKind.supported(bs) && CropKind.enabled(bs, cfg.sugarCane(), cfg.cactus(), cfg.bamboo(), cfg.berries()) && CropKind.ripe(level, bp, bs) && !Stalks.holds(bp);
             });
             if (y == Integer.MIN_VALUE) continue;
             BlockPos pos = new BlockPos(c.x(), y, c.z());
@@ -127,7 +143,11 @@ public final class Sweeper {
         int columns = col[col.length - 1] + 1;
         PRED.clear();
         for (int i = 0; i < kept.size(); i++) {
-            PRED.add(new Pred(positions.get(i), now + Arc.columnTick(s, cfg.strikeStart(), cfg.strikeEnd(), col[i], columns)));
+            int fire = now + Arc.columnTick(s, cfg.strikeStart(), cfg.strikeEnd(), col[i], columns);
+            BlockPos cell = positions.get(i);
+            List<BlockPos> blocks = CropKind.column(level, cell);
+            // top first: taking a lower block away first would let the client drop what rests on it
+            for (int n = blocks.size() - 1; n >= 0; n--) PRED.add(new Pred(blocks.get(n), cell, n, blocks.size() - 1 - n, fire));
         }
         begin(hoeHand, s, Arc.contactTick(s, cfg.strikeStart()), true, now);
         dir = d;
@@ -161,7 +181,8 @@ public final class Sweeper {
     /** A sweep payload arrived: the sweeper's own client confirms or starts it late; everyone else's only feeds the stalks. */
     public static void onPayload(SweepPayload p) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || p.sweeper() != mc.player.getId()) {
+        // a hand pick never swings the hoe pose: it only feeds the crop's animation
+        if (p.single() || mc.player == null || p.sweeper() != mc.player.getId()) {
             Stalks.registerAll(p);
             return;
         }
@@ -173,7 +194,7 @@ public final class Sweeper {
                 Pred pr = it.next();
                 boolean listed = false;
                 for (SweepPayload.Cell c : p.cells()) {
-                    if (p.pos(c).equals(pr.pos)) {
+                    if (p.pos(c).equals(pr.cell)) {
                         listed = true;
                         break;
                     }
@@ -182,6 +203,8 @@ public final class Sweeper {
                     pr.confirmed = true;
                     confirmedCells++;
                     Stalks.confirm(pr.pos);
+                    // on a very fast swing the server can break the crop before our own start tick: its update then starts the stalk
+                    if (!pr.fired && pr.segment == 0) for (SweepPayload.Cell c : p.cells()) if (p.pos(c).equals(pr.cell)) Stalks.register(p, c);
                 } else {
                     revertedCells++;
                     Stalks.revert(pr.pos);
@@ -192,7 +215,7 @@ public final class Sweeper {
             for (SweepPayload.Cell c : p.cells()) {
                 BlockPos pos = p.pos(c);
                 boolean had = false;
-                for (Pred pr : PRED) if (pr.pos.equals(pos)) had = true;
+                for (Pred pr : PRED) if (pr.cell.equals(pos)) had = true;
                 if (!had) Stalks.register(p, c);
             }
             return;
@@ -218,7 +241,8 @@ public final class Sweeper {
             if (!pr.fired && now >= pr.fire) {
                 pr.fired = true;
                 BlockState old = level.getBlockState(pr.pos);
-                if (CropKind.supported(old) && Stalks.startPredicted(level, pr.pos, old, CropKind.replant(old), dir, fromRight)) {
+                if (!old.isAir() && (pr.segment > 0 || CropKind.supported(old))
+                    && Stalks.startPredicted(level, pr.pos, old, CropKind.replant(old), dir, fromRight, pr.segment, pr.above)) {
                     if (pr.confirmed) Stalks.confirm(pr.pos);
                     if (lastFirstStalkTick < 0 || lastFirstStalkTick < lastClickTick) lastFirstStalkTick = now;
                 } else {
@@ -240,25 +264,39 @@ public final class Sweeper {
         }
     }
 
+    /** Dev: a frozen pose time for pose stills (NaN = off), on a 6-tick swing with contact at 2. */
+    public static float devTau = Float.NaN;
+
     /** True while the sweeper's own swing is being posed by us. */
     public static boolean poseActive() {
+        if (!Float.isNaN(devTau)) return true;
         // a little past our swing: vanilla's own swing of the same click can outlast it by a tick and would draw its tail
-        return firstPerson && Stalks.enabled() && Stalks.ticks() - startTick < swing + 2;
+        return posing() && Stalks.ticks() - startTick < swing + 2;
     }
 
     public static InteractionHand hand() {
         return hand;
     }
 
+    /** Dev: when above 0, every rendered frame advances the frozen pose time by this much (pose sweep stills). */
+    public static float devStep;
+
     public static float tau(float partial) {
+        if (!Float.isNaN(devTau)) {
+            float t = devTau;
+            if (devStep > 0f) devTau += devStep;
+            return t;
+        }
         return Stalks.ticks() + partial - startTick;
     }
 
     public static int swing() {
+        if (!Float.isNaN(devTau)) return 6;
         return swing;
     }
 
     public static int contact() {
+        if (!Float.isNaN(devTau)) return 2;
         return contact;
     }
 

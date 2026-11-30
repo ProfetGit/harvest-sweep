@@ -1,3 +1,5 @@
 {
-  "values": ["minecraft:stone_hoe", "minecraft:copper_hoe"]
+  "values": [
+    "minecraft:stone_hoe"
+  ]
 }

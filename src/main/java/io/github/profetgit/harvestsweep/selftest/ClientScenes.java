@@ -1,7 +1,9 @@
 package io.github.profetgit.harvestsweep.selftest;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.github.profetgit.harvestsweep.client.ClientConfig;
 import io.github.profetgit.harvestsweep.client.Synced;
+import io.github.profetgit.profetsettings.Preview;
 import io.github.profetgit.harvestsweep.client.anim.FrameProbe;
 import io.github.profetgit.harvestsweep.client.anim.Stalks;
 import io.github.profetgit.harvestsweep.client.anim.SweepPose;
@@ -36,11 +38,16 @@ final class ClientScenes {
 
     static void append(Script s, String only) {
         List<String> want = Arrays.asList(only.split(","));
-        for (String name : List.of("stalks", "beat")) {
-            if (!(only.equals("all") || want.contains(name))) continue;
+        for (String name : List.of("stalks", "popstalks", "plants", "single", "ui", "beat", "cutlab")) {
+            if (!(only.equals("all") && !name.equals("cutlab") || want.contains(name))) continue;
             switch (name) {
-                case "stalks" -> stalks(s);
+                case "stalks" -> stalks(s, "cut");
+                case "popstalks" -> stalks(s, "pop");
+                case "plants" -> plants(s);
+                case "single" -> single(s);
+                case "ui" -> ui(s);
                 case "beat" -> beat(s);
+                case "cutlab" -> cutlab(s);
                 default -> {
                 }
             }
@@ -53,7 +60,6 @@ final class ClientScenes {
         c.depth = d.depth.clone();
         c.yRange = d.yRange;
         c.cooldownTicks = d.cooldownTicks;
-        c.maxCropsPerSweep = d.maxCropsPerSweep;
         c.arcOrigin = d.arcOrigin;
         c.strikeStart = d.strikeStart;
         c.strikeEnd = d.strikeEnd;
@@ -103,8 +109,9 @@ final class ClientScenes {
     // ---------------------------------------------------------------------------------------------------- stalks
 
     /** Three netherite sweeps of a ripe wheat field at golden hour, every rendered frame saved for wb img flicker. */
-    private static void stalks(Script s) {
-        String approach = Stalks.APPROACH;
+    private static void stalks(Script s, String style) {
+        String approach = Stalks.APPROACH.equals("A") && style.equals("pop") ? "pop" : Stalks.APPROACH;
+        s.run(mc -> ClientConfig.get().harvestAnimation = style);
         s.server(srv -> {
             Scenarios.cmd(srv, "time set 11500");
             arm(Scenarios.player(srv), srv.overworld());
@@ -143,6 +150,11 @@ final class ClientScenes {
             });
             s.check("stalks/" + approach + "/" + n + "/no_seedling_under_stalk", mc -> approach.equals("B") || Stalks.seedlingViolations == 0 ? null
                 : Stalks.seedlingViolations + " draws with a block under a falling stalk");
+            s.check("stalks/" + approach + "/" + n + "/shader_ids", mc -> {
+                if (approach.equals("B") || !io.github.profetgit.harvestsweep.client.compat.Iris.shaders()) return null;
+                if (io.github.profetgit.harvestsweep.client.compat.Iris.tagged == 0) return "shader pack on, but no crop copy got its block id";
+                return Stalks.shadowDraws > 0 ? null : "shader pack on, but no crop copy was drawn in the shadow pass";
+            });
             s.check("stalks/" + approach + "/" + n + "/submit_ms", mc -> {
                 if (approach.equals("B") || Stalks.FRAME_NANOS.isEmpty()) return null;
                 List<Long> f = new ArrayList<>(Stalks.FRAME_NANOS);
@@ -153,6 +165,244 @@ final class ClientScenes {
                 return p95 <= 0.5 ? null : String.format("submit p95 %.3f ms over 0.5", p95);
             });
             s.server(srv -> Scenarios.ripeField(srv.overworld(), Scenarios.ripeWheat())).waitTicks(20);
+        }
+        s.run(mc -> ClientConfig.get().harvestAnimation = new ClientConfig().harvestAnimation);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- plants
+
+    /** Real clicks on tall plants and berries in both looks, every frame saved: the animations and their clean end. */
+    private static void plants(Script s) {
+        for (String style : List.of("pop", "cut")) {
+            for (String take : List.of("tall", "vines")) {
+                String name = "plants_" + take + "_" + style;
+                boolean vines = take.equals("vines");
+                BlockPos at = vines ? new BlockPos(0, Y + 3, 2) : new BlockPos(0, Y + 1, 1);
+                s.run(mc -> ClientConfig.get().harvestAnimation = style);
+                s.server(srv -> {
+                    ServerLevel l = srv.overworld();
+                    Scenarios.cmd(srv, "time set 6000");
+                    Scenarios.platform(l);
+                    arm(Scenarios.player(srv), l);
+                    // cactus and bamboo start off: the scene shows them, so it switches them on and tells the client
+                    io.github.profetgit.harvestsweep.Config.get().cactus = io.github.profetgit.harvestsweep.Config.get().bamboo = true;
+                    io.github.profetgit.harvestsweep.net.ConfigPayload.broadcast(srv);
+                    for (int x = -10; x <= 10; x++) for (int z = 1; z <= 13; z++) l.setBlock(new BlockPos(x, Y + 1, z), Blocks.AIR.defaultBlockState(), 2);
+                    if (vines) {
+                        BlockState head = Blocks.CAVE_VINES.defaultBlockState().setValue(net.minecraft.world.level.block.CaveVines.BERRIES, true);
+                        for (int x = -3; x <= 3; x++) {
+                            l.setBlock(new BlockPos(x, Y + 5, 2), Blocks.STONE.defaultBlockState(), 2);
+                            l.setBlock(new BlockPos(x, Y + 4, 2), x % 2 == 0 ? Blocks.CAVE_VINES_PLANT.defaultBlockState() : head, 2);
+                            if (x % 2 == 0) l.setBlock(new BlockPos(x, Y + 3, 2), head, 2);
+                        }
+                    } else {
+                        for (int x = -3; x <= 3; x++) {
+                            l.setBlock(new BlockPos(x, Y, 1), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+                            l.setBlock(new BlockPos(x, Y + 1, 1), Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE, 3), 2);
+                        }
+                        for (int x = -3; x <= -1; x++) {
+                            l.setBlock(new BlockPos(x, Y, 2), Blocks.SAND.defaultBlockState(), 2);
+                            for (int h = 1; h <= 3; h++) l.setBlock(new BlockPos(x, Y + h, 2), Blocks.SUGAR_CANE.defaultBlockState(), 2);
+                            l.setBlock(new BlockPos(x, Y, 3), Blocks.WATER.defaultBlockState(), 2);
+                        }
+                        for (int x = 0; x <= 1; x++) {
+                            l.setBlock(new BlockPos(x, Y, 2), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+                            for (int h = 1; h <= 5; h++) l.setBlock(new BlockPos(x, Y + h, 2), Blocks.BAMBOO.defaultBlockState(), 2);
+                        }
+                        l.setBlock(new BlockPos(3, Y, 2), Blocks.SAND.defaultBlockState(), 2);
+                        for (int h = 1; h <= 3; h++) l.setBlock(new BlockPos(3, Y + h, 2), Blocks.CACTUS.defaultBlockState(), 2);
+                        l.setBlock(new BlockPos(3, Y + 4, 2), Blocks.CACTUS_FLOWER.defaultBlockState(), 2);
+                    }
+                    Scenarios.player(srv).connection.teleport(0.5, Y + 1, vines ? -1.8 : -2.4, 0, vines ? -20 : 18);
+                }).waitTicks(60);
+                s.run(mc -> {
+                    resetProbes();
+                    aim(mc, at);
+                }).waitTicks(5);
+                s.capture(name, 90);
+                s.run(ClientScenes::click).waitTicks(80);
+                s.check("plants/" + take + "/" + style, mc -> {
+                    int want = vines ? 7 : 7 + 3 * 2 + 2 * 4 + 3;
+                    boolean ok = Stalks.started == want && Stalks.finished == want && Stalks.live() == 0 && Sweeper.revertedCells == 0 && Stalks.seedlingViolations == 0;
+                    for (int x = -3; x <= 3 && ok; x++) {
+                        if (vines) {
+                            BlockState v = mc.level.getBlockState(new BlockPos(x, x % 2 == 0 ? Y + 3 : Y + 4, 2));
+                            ok = v.getBlock() instanceof net.minecraft.world.level.block.CaveVines && !v.getValue(net.minecraft.world.level.block.CaveVines.BERRIES);
+                        } else {
+                            BlockState b = mc.level.getBlockState(new BlockPos(x, Y + 1, 1));
+                            ok = b.is(Blocks.SWEET_BERRY_BUSH) && b.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) == 1
+                                && (x == 2 || x == -4 || !mc.level.getBlockState(new BlockPos(x, Y + 1, 2)).isAir()) && mc.level.getBlockState(new BlockPos(x, Y + 2, 2)).isAir();
+                        }
+                    }
+                    return ok ? null : "stalks " + Stalks.started + "/" + Stalks.finished + " (want " + want + ") live " + Stalks.live() + " reverted " + Sweeper.revertedCells
+                        + " under " + Stalks.seedlingViolations + ", or the client's blocks differ";
+                });
+            }
+        }
+        s.run(mc -> ClientConfig.get().harvestAnimation = new ClientConfig().harvestAnimation);
+        s.server(srv -> {
+            io.github.profetgit.harvestsweep.Config.get().cactus = io.github.profetgit.harvestsweep.Config.get().bamboo = false;
+            io.github.profetgit.harvestsweep.net.ConfigPayload.broadcast(srv);
+            Scenarios.platform(srv.overworld());
+        }).waitTicks(5);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- single
+
+    /** A hand pick with a real right-click: the crop animates (one stalk, a pop sound) and the hoe pose stays off. */
+    private static void single(Script s) {
+        for (String style : List.of("pop", "cut", "off")) {
+            s.server(srv -> {
+                ServerPlayer p = Scenarios.player(srv);
+                Scenarios.cmd(srv, "time set 11500");
+                arm(p, srv.overworld());
+                p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                Scenarios.ripeField(srv.overworld(), Scenarios.ripeWheat());
+            }).waitTicks(30).run(mc -> {
+                ClientConfig.get().harvestAnimation = style;
+                aim(mc, CLICK);
+                resetProbes();
+                Stalks.popSounds = 0;
+            }).waitTicks(3);
+            s.capture("single_" + style, 40);
+            s.run(mc -> {
+                mc.hitResult = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(CLICK), net.minecraft.core.Direction.UP, CLICK, false);
+                click(mc);
+            }).waitTicks(30).check("single/" + style, mc -> {
+                int want = style.equals("off") ? 0 : 1, pops = style.equals("pop") ? 1 : 0;
+                BlockState b = mc.level.getBlockState(CLICK);
+                if (Stalks.started != want || Stalks.finished != want || Stalks.live() != 0) return "stalks started " + Stalks.started + " finished " + Stalks.finished + ", wanted " + want;
+                if (Stalks.popSounds != pops) return "pop sounds " + Stalks.popSounds + ", wanted " + pops;
+                if (Sweeper.poseActive()) return "hoe pose active on a hand pick";
+                return b.is(Blocks.WHEAT) && b.getValue(CropBlock.AGE) == 0 ? null : "block is " + b;
+            });
+        }
+        s.run(mc -> ClientConfig.get().harvestAnimation = new ClientConfig().harvestAnimation);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- ui
+
+    private static io.github.profetgit.profetsettings.ProfetSettingsScreen hub(Minecraft mc) {
+        return (io.github.profetgit.profetsettings.ProfetSettingsScreen) mc.gui.screen();
+    }
+
+    private static void shot(Script s, String name) {
+        s.run(mc -> SelfTest.startCapture(name, 1)).waitTicks(3);
+    }
+
+    private static void preview(Script s, String key, String kind, String suffix, int... times) {
+        s.run(mc -> {
+            mc.gui.setScreen(io.github.profetgit.profetsettings.ProfetSettings.screen(null, "harvestsweep"));
+            Preview.debugTime = times[0];
+        }).waitTicks(20).run(mc -> hub(mc).debugRevealRow(key)).waitTicks(4).run(mc -> {
+            int[] p = hub(mc).debugPoint(key, key.startsWith("depth") || key.equals("popStrength") ? 0.5f : -1f);
+            hub(mc).debugHover(p[0], p[1]);
+        }).waitTicks(12).check("ui/" + key + "_shows_" + kind + suffix, mc -> kind.equals(hub(mc).debugPreviewKind()) ? null : "preview " + hub(mc).debugPreviewKind());
+        for (int t : times) {
+            s.run(mc -> Preview.debugTime = t).waitTicks(3);
+            shot(s, "ui-" + key + suffix + "-" + t);
+        }
+    }
+
+    /** The settings page on the shared screen: rows, previews at fixed moments, a change that saves and reaches the server. */
+    private static void ui(Script s) {
+        s.server(srv -> arm(Scenarios.player(srv), srv.overworld())).waitTicks(10);
+        preview(s, "harvestAnimation", "harvest", "", 0, 650, 850, 880, 920, 950, 980, 1010, 1040, 1080, 1150, 1250, 2600, 3150);
+        s.run(mc -> ClientConfig.get().harvestAnimation = "cut");
+        preview(s, "harvestAnimation", "harvest", "-cut", 850, 950, 1050, 1200);
+        s.run(mc -> ClientConfig.get().harvestAnimation = "off");
+        preview(s, "harvestAnimation", "harvest", "-off", 850, 950, 1050);
+        s.run(mc -> ClientConfig.get().harvestAnimation = "pop");
+        preview(s, "popStrength", "pop", "", 920, 1000);
+        s.run(mc -> ClientConfig.get().popStrength = 150);
+        preview(s, "popStrength", "pop", "-150", 920, 1000);
+        s.run(mc -> ClientConfig.get().popStrength = 100);
+        preview(s, "single", "hand", "", 0, 760, 840, 900, 1100);
+        s.run(mc -> io.github.profetgit.harvestsweep.Config.get().single = false);
+        preview(s, "single", "hand", "-off", 900);
+        s.run(mc -> {
+            io.github.profetgit.harvestsweep.Config.get().single = true;
+            io.github.profetgit.harvestsweep.Config.get().sweep = false;
+        });
+        preview(s, "sweep", "harvest", "-off", 880);
+        preview(s, "width5", "reach5", "-sweepoff", 900);
+        s.run(mc -> io.github.profetgit.harvestsweep.Config.get().sweep = true);
+        preview(s, "width5", "reach5", "", 0, 920, 1000, 1500);
+        preview(s, "arcOrigin", "origin", "", 100, 600, 880, 1500);
+        s.run(mc -> io.github.profetgit.harvestsweep.Config.get().arcOrigin = "feet");
+        preview(s, "arcOrigin", "origin", "-feet", 880, 1500);
+        s.run(mc -> io.github.profetgit.harvestsweep.Config.get().arcOrigin = "clicked");
+        preview(s, "depth1", "reach1", "", 0, 1000);
+        preview(s, "width6", "reach6", "", 1500);
+        preview(s, "width7", "reach7", "", 1500);
+        // a real change through the screen's own setting: saved, and the playing client's synced rules follow
+        s.run(mc -> {
+            Preview.debugTime = -1;
+            var mod = hub(mc).debugSelected();
+            mod.find("width5").put(4);
+            mod.onChange.run();
+        }).waitTicks(10).check("ui/change_syncs", mc -> Synced.get() != null && Synced.get().width()[4] == 9 ? null
+            : "synced width " + (Synced.get() == null ? "none" : String.valueOf(Synced.get().width()[4])));
+        s.run(mc -> {
+            var mod = hub(mc).debugSelected();
+            mod.resetAll();
+            mod.onChange.run();
+            mc.gui.setScreen(null);
+        }).waitTicks(10).check("ui/reset_restores", mc -> Synced.get().width()[4] == 7 ? null : "synced width " + Synced.get().width()[4]);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- cutlab
+
+    /**
+     * Polish lab (dev only, not in "all"): a real netherite click on ripe wheat at golden hour, filmed in first person and from
+     * a side camera (an invisible armor stand the view switches to right after the click), 90 frames each from 2 ticks
+     * before the click. Takes: cut_fp, cut_side.
+     */
+    private static void cutlab(Script s) {
+        // pose stills: the hand frozen at tau 0..6 (step 0.5) of a 6-tick swing, 2 ticks each (6 frames), take "poses"
+        s.server(srv -> arm(Scenarios.player(srv), srv.overworld())).waitTicks(10).run(mc -> {
+            aim(mc, CLICK);
+            mc.gui.hud.getChat().clearMessages(true);
+        });
+        s.run(mc -> {
+            Sweeper.devStep = 0.25f;
+            Sweeper.devTau = 0f;
+        });
+        s.capture("poses", 30);
+        s.waitTicks(12);
+        s.run(mc -> Sweeper.devStep = 0f);
+        s.run(mc -> Sweeper.devTau = Float.NaN);
+        for (String take : List.of("fp", "side", "top")) {
+            s.server(srv -> {
+                Scenarios.cmd(srv, "time set 11500");
+                Scenarios.cmd(srv, "kill @e[type=armor_stand]");
+                arm(Scenarios.player(srv), srv.overworld());
+                Scenarios.ripeField(srv.overworld(), Scenarios.ripeWheat());
+                if (!take.equals("fp")) {
+                    String pos = take.equals("side") ? "-3.0 " + (Y + 3.0) + " -3.4 {Rotation:[-30f,20f]," : "0.5 " + (Y + 5.2) + " -1.6 {Rotation:[0f,58f],";
+                    Scenarios.cmd(srv, "summon armor_stand " + pos + "Invisible:1b,NoGravity:1b,Marker:1b}");
+                }
+            }).waitTicks(30).run(mc -> {
+                mc.gui.hud.getChat().clearMessages(true);
+                mc.setCameraEntity(mc.player);
+                aim(mc, CLICK);
+                resetProbes();
+                if (!take.equals("fp")) {
+                    if (!mc.gui.hud.isHidden()) mc.gui.hud.toggle();
+                    for (var e : mc.level.entitiesForRendering()) {
+                        if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) mc.setCameraEntity(e);
+                    }
+                }
+            }).waitTicks(10);
+            s.capture("cut_" + take, 90);
+            s.waitTicks(2).run(mc -> {
+                // the click is the player's own, aimed at the clicked crop whatever the camera looks at
+                mc.hitResult = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(CLICK), net.minecraft.core.Direction.UP, CLICK, false);
+                click(mc);
+            }).waitTicks(32).run(mc -> {
+                mc.setCameraEntity(mc.player);
+                if (mc.gui.hud.isHidden()) mc.gui.hud.toggle();
+            });
         }
     }
 
@@ -243,11 +493,20 @@ final class ClientScenes {
                 return r >= 3 ? null : String.format("sideways/forward %.2f < 3", r);
             });
         }
-        s.check("beat/pose_hold_is_hand_only", mc -> {
-            float[] a = new float[SweepPose.N], b = new float[SweepPose.N];
-            SweepPose.at(2f, 6, 2, a);
-            SweepPose.at(2.9f, 6, 2, b);
-            return Arrays.equals(a, b) ? null : "pose moves during the hold";
+        // the blade keeps travelling from the first column to the last: no frozen pose inside the wave (a hold desynced it)
+        s.check("beat/pose_blade_moves_through_wave", mc -> {
+            for (int S : new int[] {1, 2, 3, 4, 6, 8, 12}) {
+                int contact = Arc.contactTick(S, 0.4);
+                float end = Math.max(0.7f * S, contact + 0.3f);
+                Vector3f head = new Vector3f(0.0f, 0.35f, 0f);
+                Vector3f prev = at(S, contact, contact, head);
+                for (float t = contact + 0.1f; t <= end + 1e-3f; t += 0.1f) {
+                    Vector3f p = at(S, contact, t, head);
+                    if (p.distance(prev) < 0.004f) return String.format("S=%d: blade still at tick %.1f (contact %d, last column %.1f)", S, t, contact, end);
+                    prev = p;
+                }
+            }
+            return null;
         });
     }
 
@@ -273,12 +532,17 @@ final class ClientScenes {
         s.until("config sync", 600, mc -> Synced.get() != null);
         for (int n = 0; n < 3; n++) {
             int round = n;
+            // commands can reach the server seconds late (seen 2026-10-29: ~4 s, auth server answering 401): the tp goes last with a
+            // yaw unique to the round, and the click waits until that yaw is back, so the hoe, field and position are all set
+            float yaw = 0.5f + round;
             s.run(mc -> {
                 say(mc, "item replace entity @s weapon.mainhand with minecraft:netherite_hoe");
                 say(mc, "item replace entity @s weapon.offhand with minecraft:air");
-                say(mc, "tp @s 0.5 " + (Y + 1) + " -0.5 0 35");
                 say(mc, "fill -10 " + (Y + 1) + " 1 10 " + (Y + 1) + " 13 minecraft:wheat[age=7]");
-            }).waitTicks(30).run(mc -> aim(mc, MP_CROP)).waitTicks(6).run(mc -> {
+                say(mc, "tp @s 0.5 " + (Y + 1) + " -0.5 " + yaw + " 35");
+            }).until("round " + round + " setup", 600, mc -> Math.abs(mc.player.getYRot() - yaw) < 0.01f && mc.player.getMainHandItem().is(Items.NETHERITE_HOE)
+                && mc.level.getBlockState(MP_CROP).is(Blocks.WHEAT) && mc.level.getBlockState(MP_CROP).getValue(CropBlock.AGE) == 7)
+                .waitTicks(10).run(mc -> aim(mc, MP_CROP)).waitTicks(6).run(mc -> {
                 resetProbes();
                 minHeight[0] = 9f;
                 swingProgress[0] = 0f;
@@ -331,9 +595,11 @@ final class ClientScenes {
         s.run(mc -> {
             say(mc, "harvestsweep tune sweep false");
             say(mc, "item replace entity @s weapon.mainhand with minecraft:netherite_hoe");
-            say(mc, "tp @s 0.5 " + (Y + 1) + " -0.5 0 35");
             say(mc, "fill -10 " + (Y + 1) + " 1 10 " + (Y + 1) + " 13 minecraft:wheat[age=7]");
-        }).waitTicks(40).run(mc -> aim(mc, MP_CROP)).waitTicks(6).run(mc -> {
+            say(mc, "tp @s 0.5 " + (Y + 1) + " -0.5 9.5 35");
+        }).until("refused round setup", 600, mc -> Math.abs(mc.player.getYRot() - 9.5f) < 0.01f && mc.player.getMainHandItem().is(Items.NETHERITE_HOE)
+            && mc.level.getBlockState(MP_CROP).is(Blocks.WHEAT) && mc.level.getBlockState(MP_CROP).getValue(CropBlock.AGE) == 7)
+            .waitTicks(10).run(mc -> aim(mc, MP_CROP)).waitTicks(6).run(mc -> {
             resetProbes();
             click(mc);
         }).each(60, mc -> mc.particleEngine.clearParticles()).check("mp/modded/refused_sweep_reverts", mc -> {

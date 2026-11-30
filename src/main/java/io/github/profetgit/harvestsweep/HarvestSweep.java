@@ -22,6 +22,7 @@ public final class HarvestSweep implements ModInitializer {
     @Override
     public void onInitialize() {
         Config.load();
+        if (Boolean.getBoolean("harvestsweep.testmods")) io.github.profetgit.harvestsweep.selftest.TestMods.register();
         Hello.register();
         Hook.register();
         Sweeps.register();

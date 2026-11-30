@@ -20,7 +20,7 @@ import net.minecraft.world.InteractionHand;
  * each) plus the tick offset from {@code start} at which the server breaks them; about 4 bytes a crop.
  */
 public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolean fromRight, boolean mainHand, long start, int swing, int contact,
-                           List<Cell> cells) implements CustomPacketPayload {
+                           boolean single, List<Cell> cells) implements CustomPacketPayload {
     public record Cell(int dx, int dy, int dz, int tick) {
     }
 
@@ -32,7 +32,7 @@ public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolea
             buf.writeVarInt(p.id);
             buf.writeVarInt(p.sweeper);
             buf.writeBlockPos(p.origin);
-            buf.writeByte(p.dir | (p.fromRight ? 8 : 0) | (p.mainHand ? 16 : 0));
+            buf.writeByte(p.dir | (p.fromRight ? 8 : 0) | (p.mainHand ? 16 : 0) | (p.single ? 32 : 0));
             buf.writeVarLong(p.start);
             buf.writeByte(p.swing);
             buf.writeByte(p.contact);
@@ -55,7 +55,7 @@ public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolea
             int n = buf.readUnsignedByte();
             List<Cell> cells = new ArrayList<>(n);
             for (int i = 0; i < n; i++) cells.add(new Cell(buf.readByte(), buf.readByte(), buf.readByte(), buf.readUnsignedByte()));
-            return new SweepPayload(id, sweeper, origin, flags & 7, (flags & 8) != 0, (flags & 16) != 0, start, swing, contact, cells);
+            return new SweepPayload(id, sweeper, origin, flags & 7, (flags & 8) != 0, (flags & 16) != 0, start, swing, contact, (flags & 32) != 0, cells);
         });
 
     @Override
@@ -83,7 +83,20 @@ public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolea
         }
         if ("B".equals(System.getProperty("harvestsweep.approach"))) io.github.profetgit.harvestsweep.spike.DisplayStalks.onSweep(level, dir, fromRight, start, positions, ticks);
         SweepPayload payload = new SweepPayload(nextId++ & 0xFFFF, sweeper.getId(), clicked, dir, fromRight, hand == InteractionHand.MAIN_HAND, start,
-            Math.min(255, swing), Math.min(255, contact), cells);
+            Math.min(255, swing), Math.min(255, contact), false, cells);
+        broadcast(level, sweeper, payload);
+    }
+
+    /** A hand pick: one crop, no swing. Sent before the crop breaks, so a client with the mod can animate it. */
+    public static void sendSingle(ServerLevel level, ServerPlayer picker, BlockPos pos) {
+        int dir = io.github.profetgit.harvestsweep.sweep.Arc.snap(picker.getYRot());
+        boolean fromRight = picker.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT;
+        broadcast(level, picker, new SweepPayload(nextId++ & 0xFFFF, picker.getId(), pos, dir, fromRight, true, level.getGameTime(), 0, 0, true,
+            List.of(new Cell(0, 0, 0, 0))));
+    }
+
+    private static void broadcast(ServerLevel level, ServerPlayer sweeper, SweepPayload payload) {
+        BlockPos clicked = payload.origin;
         for (ServerPlayer viewer : PlayerLookup.tracking(level, clicked)) {
             if (ServerPlayNetworking.canSend(viewer, TYPE)) ServerPlayNetworking.send(viewer, payload);
         }

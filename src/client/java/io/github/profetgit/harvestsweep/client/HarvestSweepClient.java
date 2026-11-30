@@ -1,5 +1,8 @@
 package io.github.profetgit.harvestsweep.client;
 
+import io.github.profetgit.harvestsweep.HarvestSweep;
+import io.github.profetgit.harvestsweep.client.ui.HarvestSettings;
+import io.github.profetgit.profetsettings.ProfetSettings;
 import io.github.profetgit.harvestsweep.client.anim.Stalks;
 import io.github.profetgit.harvestsweep.client.anim.Sweeper;
 import io.github.profetgit.harvestsweep.net.ConfigPayload;
@@ -14,6 +17,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 public final class HarvestSweepClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        ClientConfig.load();
+        ProfetSettings.register(HarvestSweep.ID, HarvestSettings::create);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             Synced.clear();
             if (ClientPlayNetworking.canSend(Hello.TYPE)) ClientPlayNetworking.send(new Hello(Hello.VERSION));

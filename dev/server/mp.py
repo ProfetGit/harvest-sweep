@@ -68,8 +68,12 @@ class JitterProxy:
         self.ready.set()
         self.loop.run_forever()
 
-    async def _timed(self, r, w):
-        """Fixed one-way delay (half the round trip) per chunk, order kept; the pieces and jitter apply on the way out."""
+    async def _pipe(self, r, w):
+        """
+        One direction. Each chunk read is due at its arrival + half the round trip; it is cut into pieces, each written at
+        its own deadline (due + random 0..jitter, never before the previous piece: order kept). Deadlines, not sleeps per
+        piece: under load the old per-piece sleeps added up and the stream fell seconds behind (2026-10-29).
+        """
         q = asyncio.Queue()
 
         async def reader():
@@ -81,47 +85,26 @@ class JitterProxy:
             await q.put(None)
 
         task = asyncio.ensure_future(reader())
+        last = 0.0
         try:
             while (item := await q.get()) is not None:
                 due, data = item
-                wait = due - self.loop.time()
-                if wait > 0:
-                    await asyncio.sleep(wait)
                 i = 0
                 while i < len(data):
                     n = random.choice([1, 3, 17, 64, 400, len(data)])
+                    at = max(last, due + random.random() * self.jitter)
+                    wait = at - self.loop.time()
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    last = at
                     w.write(data[i:i + n])
                     await w.drain()
                     i += n
                     self.pieces += 1
-                    if self.jitter:
-                        await asyncio.sleep(random.random() * self.jitter)
         except (ConnectionError, asyncio.CancelledError):
             pass
         finally:
             task.cancel()
-            try:
-                w.close()
-            except Exception:
-                pass
-
-    async def _pipe(self, r, w):
-        if self.delay:
-            return await self._timed(r, w)
-        try:
-            while data := await r.read(65536):
-                i = 0
-                while i < len(data):
-                    n = random.choice([1, 3, 17, 64, 400, len(data)])
-                    w.write(data[i:i + n])
-                    await w.drain()
-                    i += n
-                    self.pieces += 1
-                    if self.jitter:
-                        await asyncio.sleep(random.random() * self.jitter)
-        except (ConnectionError, asyncio.CancelledError):
-            pass
-        finally:
             try:
                 w.close()
             except Exception:

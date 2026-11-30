@@ -349,9 +349,9 @@ final class Breadth {
                 Files.writeString(file, "{\"width\":[4,9,0,2,100],\"cooldownTicks\":-5,\"maxCropsPerSweep\":999,\"arcOrigin\":\"banana\",\"yRange\":9,\"durabilityPerSweep\":50}");
                 cmd(srv, "harvestsweep reload");
                 Config c = Config.get();
-                if (c.width[0] != 3 || c.width[1] != 9 || c.width[2] != 1 || c.width[3] != 1 || c.width[4] != 9) bad.append("widths ").append(java.util.Arrays.toString(c.width)).append("; ");
-                if (!java.util.Arrays.equals(c.depth, new int[] {1, 2, 2, 3, 3})) bad.append("missing depth not defaulted ").append(java.util.Arrays.toString(c.depth)).append("; ");
-                if (c.cooldownTicks != 0 || c.maxCropsPerSweep != 45 || c.yRange != 3 || c.durabilityPerSweep != 10) bad.append("clamps ").append(c.cooldownTicks).append('/').append(c.maxCropsPerSweep).append('/').append(c.yRange).append('/').append(c.durabilityPerSweep).append("; ");
+                if (c.width.length != 7 || c.width[5] != 3 || c.width[6] != 9 || c.width[0] != 3 || c.width[1] != 9 || c.width[2] != 1 || c.width[3] != 1 || c.width[4] != 9) bad.append("widths ").append(java.util.Arrays.toString(c.width)).append("; ");
+                if (!java.util.Arrays.equals(c.depth, new int[] {1, 2, 2, 3, 3, 1, 2})) bad.append("missing depth not defaulted ").append(java.util.Arrays.toString(c.depth)).append("; ");
+                if (c.cooldownTicks != 0 || c.yRange != 3 || c.durabilityPerSweep != 10) bad.append("clamps ").append(c.cooldownTicks).append('/').append(c.yRange).append('/').append(c.durabilityPerSweep).append("; ");
                 if (!"clicked".equals(c.arcOrigin)) bad.append("origin ").append(c.arcOrigin).append("; ");
                 if (!c.single || !c.sweep || c.fakePlayers || !c.replantFromInventory) bad.append("missing booleans not defaulted; ");
                 String disk = Files.readString(file);
@@ -359,18 +359,18 @@ final class Breadth {
                 // wrong array length: defaults for that array
                 Files.writeString(file, "{\"version\":1,\"width\":[3,3],\"depth\":[9,9,9,9,9,9]}");
                 cmd(srv, "harvestsweep reload");
-                if (!java.util.Arrays.equals(Config.get().width, new int[] {3, 3, 5, 5, 7}) || !java.util.Arrays.equals(Config.get().depth, new int[] {1, 2, 2, 3, 3})) bad.append("bad array lengths not defaulted; ");
+                if (!java.util.Arrays.equals(Config.get().width, new int[] {3, 3, 5, 5, 7, 3, 3}) || !java.util.Arrays.equals(Config.get().depth, new int[] {1, 2, 2, 3, 3, 1, 2})) bad.append("bad array lengths not defaulted; ");
                 // unreadable file: defaults, no crash
                 Files.writeString(file, "this is { not json");
                 cmd(srv, "harvestsweep reload");
                 if (Config.get().cooldownTicks != 10 || Config.get().width[4] != 7) bad.append("corrupt file did not give defaults; ");
                 // a live tune is saved and survives a reload
-                cmd(srv, "harvestsweep tune max 12");
+                cmd(srv, "harvestsweep tune cooldown 12");
                 cmd(srv, "harvestsweep tune bogus 1");
-                cmd(srv, "harvestsweep tune max abc");
+                cmd(srv, "harvestsweep tune cooldown abc");
                 cmd(srv, "harvestsweep reload");
-                if (Config.get().maxCropsPerSweep != 12) bad.append("tuned value lost on reload; ");
-                cmd(srv, "harvestsweep tune max 21");
+                if (Config.get().cooldownTicks != 12) bad.append("tuned value lost on reload; ");
+                cmd(srv, "harvestsweep tune cooldown 10");
             } catch (IOException e) {
                 bad.append(e);
             }

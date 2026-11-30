@@ -11,6 +11,7 @@
     "homepage": "${homepage}"
   },
   "license": "LicenseRef-All-Rights-Reserved",
+  "icon": "assets/harvestsweep/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -18,6 +19,9 @@
     ],
     "client": [
       "io.github.profetgit.harvestsweep.client.HarvestSweepClient"
+    ],
+    "modmenu": [
+      "io.github.profetgit.harvestsweep.client.ui.ModMenuEntry"
     ]
   },
   "mixins": [

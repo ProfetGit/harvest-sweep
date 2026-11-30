@@ -30,6 +30,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
@@ -175,6 +176,7 @@ public final class Sweeps {
     public static InteractionResult single(ServerPlayer p, ServerLevel level, BlockPos pos) {
         long now = level.getGameTime();
         claim(p, now);
+        if (Harvester.check(level, p, pos) == Harvester.Outcome.OK) io.github.profetgit.harvestsweep.net.SweepPayload.sendSingle(level, p, pos);
         Harvester.Result r = Harvester.harvest(level, p, pos, ItemStack.EMPTY);
         if (r.outcome() != Harvester.Outcome.OK) {
             reasonMessage(p, now, r.outcome() == Harvester.Outcome.PROTECTED ? 1 : 0, r.outcome() == Harvester.Outcome.NO_SEED ? 1 : 0);
@@ -210,17 +212,19 @@ public final class Sweeps {
         int ox = feet ? p.blockPosition().getX() : clicked.getX();
         int oz = feet ? p.blockPosition().getZ() : clicked.getZ();
         boolean bladeFromRight = (hoeHand == InteractionHand.MAIN_HAND) == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
-        List<Arc.Cell> band = Arc.capped(Arc.cells(dir, cfg.width[tier - 1], cfg.depth[tier - 1], ox, oz, feet ? 1 : 0, bladeFromRight),
-            cfg.maxCropsPerSweep, ox, oz);
+        List<Arc.Cell> band = Arc.cells(dir, cfg.width[tier - 1], cfg.depth[tier - 1], ox, oz, feet ? 1 : 0, bladeFromRight);
+        int yRange = yRange(level.getBlockState(clicked), cfg.yRange);
         LevelState st = LEVELS.computeIfAbsent(level.dimension(), k -> new LevelState());
 
         List<Arc.Cell> kept = new ArrayList<>();
         List<BlockPos> positions = new ArrayList<>();
         int denied = 0, noSeed = 0;
         for (Arc.Cell c : band) {
-            int y = Arc.pickY(clicked.getY(), cfg.yRange, yy -> {
+            int y = Arc.pickY(clicked.getY(), yRange, yy -> {
                 BlockPos bp = new BlockPos(c.x(), yy, c.z());
-                return !st.claimed.contains(bp.asLong()) && level.hasChunkAt(bp) && CropKind.ripe(level, bp, level.getBlockState(bp));
+                if (st.claimed.contains(bp.asLong()) || !level.hasChunkAt(bp)) return false;
+                BlockState bs = level.getBlockState(bp);
+                return CropKind.enabled(bs, cfg.sugarCane, cfg.cactus, cfg.bamboo, cfg.berries) && CropKind.ripe(level, bp, bs);
             });
             if (y == Integer.MIN_VALUE) continue;
             BlockPos pos = new BlockPos(c.x(), y, c.z());
@@ -257,6 +261,11 @@ public final class Sweeps {
             Arc.contactTick(swing, cfg.strikeStart), positions, cells.stream().mapToInt(c -> c.tick).toArray());
         grantAdvancement(p);
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    /** Cave vines hang at uneven heights: a sweep started on one looks further up and down. */
+    public static int yRange(BlockState clicked, int configured) {
+        return clicked.getBlock() instanceof CaveVines ? Math.max(configured, 3) : configured;
     }
 
     private static void grantAdvancement(ServerPlayer p) {
@@ -335,7 +344,8 @@ public final class Sweeps {
                     w.harvested++;
                     harvestedTotal++;
                     if (deliver(level, p, c.pos, r, here)) w.full = true;
-                    if (w.broken++ % 3 == 0) {
+                    // a picked berry bush plays its own sound and is not broken
+                    if (!CropKind.isBush(r.old()) && w.broken++ % 3 == 0) {
                         level.playSound(null, c.pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.7F, 0.85F + 0.05F * w.broken);
                         breakSounds++;
                     }

@@ -4,15 +4,16 @@
   "out_prop": "harvestsweep.selftest",
   "props": {
     "harvestsweep.selftest.mode": "{mode}",
-    "harvestsweep.approach": "{approach}"
+    "harvestsweep.approach": "{approach}",
+    "harvestsweep.testmods": "true"
   },
   "defaults": {
     "mode": "full",
     "approach": "A"
   },
   "fabric_api": true,
-  "width": 1280,
-  "height": 720,
+  "width": 1920,
+  "height": 1080,
   "timeout": 900,
   "options": {
     "fps": 60,
@@ -20,7 +21,7 @@
     "render_distance": 6
   },
   "scenes_prop": "harvestsweep.selftest.scenes",
-  "scenes": ["yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20", "stalks", "beat"],
+  "scenes": ["yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20", "modded", "tall", "stalks", "popstalks", "plants", "single", "ui", "beat"],
   "smoke": ["smoke"],
   "tiers": {
     "quick": {
