@@ -51,6 +51,12 @@ On a server, only the server needs it. Players add it for the animations.
 <a href="https://ko-fi.com/profetgit"><img src="https://raw.githubusercontent.com/ProfetGit/assets/main/kofi-banner.webp" alt="Support me on Ko-fi: every coffee fuels the next update" width="836"></a>
 </p>
 
+<p align="center">
+<a href="https://url-shortener.curseforge.com/AdgLs"><img src="https://raw.githubusercontent.com/ProfetGit/assets/main/bisecthosting-banner.webp" alt="Get 25% off your first month at BisectHosting" width="836"></a>
+</p>
+
+The BisectHosting link is an affiliate link: 25% off your first month, and I get a small commission.
+
 ![License](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/desc/title-license.webp)
 
 Free on any server. Modpacks: credit Profet and link here. No re-uploading or selling. [Full license](https://github.com/ProfetGit/harvest-sweep/blob/main/LICENSE)
