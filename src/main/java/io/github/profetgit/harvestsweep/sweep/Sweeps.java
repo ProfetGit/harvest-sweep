@@ -12,9 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -30,13 +27,12 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Sweep start check, cooldowns and the wave scheduler. Waves are a list per level, ticked from END_LEVEL_TICK
+ * Sweep start check, cooldowns and the wave scheduler. Waves are a list per level, ticked at the end of the level tick
  * (guarded by {@code runsNormally()} so /tick freeze pauses them). Nothing here holds a player or a level in a static
  * field: waves keep UUIDs and are dropped on logout and at server stop.
  */
@@ -100,15 +96,11 @@ public final class Sweeps {
     private Sweeps() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_LEVEL_TICK.register(Sweeps::tick);
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> reset());
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID id = handler.getPlayer().getUUID();
-            COOLDOWN.remove(id);
-            GUARD.remove(id);
-            MESSAGE.remove(id);
-        });
+    /** The player left. */
+    public static void forget(UUID id) {
+        COOLDOWN.remove(id);
+        GUARD.remove(id);
+        MESSAGE.remove(id);
     }
 
     public static void reset() {
@@ -213,7 +205,7 @@ public final class Sweeps {
         int oz = feet ? p.blockPosition().getZ() : clicked.getZ();
         boolean bladeFromRight = (hoeHand == InteractionHand.MAIN_HAND) == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT);
         List<Arc.Cell> band = Arc.cells(dir, cfg.width[tier - 1], cfg.depth[tier - 1], ox, oz, feet ? 1 : 0, bladeFromRight);
-        int yRange = yRange(level.getBlockState(clicked), cfg.yRange);
+        int yRange = cfg.yRange;
         LevelState st = LEVELS.computeIfAbsent(level.dimension(), k -> new LevelState());
 
         List<Arc.Cell> kept = new ArrayList<>();
@@ -224,7 +216,7 @@ public final class Sweeps {
                 BlockPos bp = new BlockPos(c.x(), yy, c.z());
                 if (st.claimed.contains(bp.asLong()) || !level.hasChunkAt(bp)) return false;
                 BlockState bs = level.getBlockState(bp);
-                return CropKind.enabled(bs, cfg.sugarCane, cfg.cactus, cfg.bamboo, cfg.berries) && CropKind.ripe(level, bp, bs);
+                return CropKind.enabled(bs, cfg.sugarCane, cfg.cactus, cfg.bamboo) && CropKind.ripe(level, bp, bs);
             });
             if (y == Integer.MIN_VALUE) continue;
             BlockPos pos = new BlockPos(c.x(), y, c.z());
@@ -263,11 +255,6 @@ public final class Sweeps {
         return InteractionResult.SUCCESS_SERVER;
     }
 
-    /** Cave vines hang at uneven heights: a sweep started on one looks further up and down. */
-    public static int yRange(BlockState clicked, int configured) {
-        return clicked.getBlock() instanceof CaveVines ? Math.max(configured, 3) : configured;
-    }
-
     private static void grantAdvancement(ServerPlayer p) {
         var holder = p.level().getServer().getAdvancements().get(HarvestSweep.id("clean_sweep"));
         if (holder != null) p.getAdvancements().award(holder, "sweep");
@@ -289,7 +276,7 @@ public final class Sweeps {
         LEVELS.computeIfAbsent(level.dimension(), k -> new LevelState()).releases.put(e.getUUID(), level.getGameTime() + OWNER_TICKS);
     }
 
-    private static void tick(ServerLevel level) {
+    public static void tick(ServerLevel level) {
         LevelState st = LEVELS.get(level.dimension());
         if (st == null || !level.tickRateManager().runsNormally()) return;
         long now = level.getGameTime();
@@ -344,8 +331,7 @@ public final class Sweeps {
                     w.harvested++;
                     harvestedTotal++;
                     if (deliver(level, p, c.pos, r, here)) w.full = true;
-                    // a picked berry bush plays its own sound and is not broken
-                    if (!CropKind.isBush(r.old()) && w.broken++ % 3 == 0) {
+                    if (w.broken++ % 3 == 0) {
                         level.playSound(null, c.pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.7F, 0.85F + 0.05F * w.broken);
                         breakSounds++;
                     }

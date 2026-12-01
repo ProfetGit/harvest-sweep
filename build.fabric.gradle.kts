@@ -39,11 +39,6 @@ loom {
     }
 }
 
-sourceSets.main {
-    java.srcDir("src/client/java")
-    resources.srcDir("src/client/resources")
-}
-
 java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
@@ -59,6 +54,7 @@ tasks.test {
 }
 
 tasks.processResources {
+    exclude("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
     val props = mapOf(
         "version" to project.version.toString(),
         "mc" to mc,
@@ -67,6 +63,8 @@ tasks.processResources {
         "author" to project.property("mod.author"),
         "homepage" to project.property("mod.homepage"),
         "fabric_loader" to project.property("deps.fabric_loader"),
+        "mc_range" to ((findProperty("deps.mc_range") as String?) ?: "~$mc"),
+        "java" to "25",
     )
     inputs.properties(props)
     filesMatching("fabric.mod.json") { expand(props) }
@@ -74,6 +72,12 @@ tasks.processResources {
 
 tasks.named<Jar>("jar") {
     from(rootProject.file("LICENSE"))
+}
+
+// dev/renames.json: the names that differ before the newest release
+if (mc in setOf("26.1.2", "26.2")) {
+    extra["mcVersion"] = mc
+    apply(from = rootProject.file("../../tools/Backport/renames.gradle.kts"))
 }
 
 // The shared Profet settings screen, nested in the jar (tools/ProfetSettings/STATUS.md)

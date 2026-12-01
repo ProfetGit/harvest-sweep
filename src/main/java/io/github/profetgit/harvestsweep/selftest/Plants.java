@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
-/** Scene {@code tall}: tall plants are cut above their bottom block, berries are picked and the plant stays. */
+/** Scene {@code tall}: tall plants are cut above their bottom block; berries are left to vanilla. */
 final class Plants {
     private static final String[] FAIL = {null};
     private static final AABB ALL = new AABB(-30, Y - 2, -10, 30, Y + 8, 30);
@@ -108,50 +108,19 @@ final class Plants {
             column(l, bad, 5, 2, Blocks.CACTUS, 3, 3);
             if (!Config.get().sugarCane) bad.append("sugar cane is off by default; ");
         });
-        step(s, "tall/berry_bushes", (l, p, bad) -> {
+        step(s, "tall/berries_left_to_vanilla", (l, p, bad) -> {
             row(l, Blocks.GRASS_BLOCK, bush(3), 2, 1);
-            row(l, Blocks.GRASS_BLOCK, bush(2), 3, 1);
-            hold(p, ItemStack.EMPTY);
-            InteractionResult r = click(l, p, new BlockPos(0, Y + 1, 2));
-            if (r != InteractionResult.PASS) bad.append("empty hand ").append(r).append(" (vanilla picks it); ");
-            hold(p, new ItemStack(Items.NETHERITE_HOE));
-            r = click(l, p, new BlockPos(0, Y + 1, 2));
-            if (!r.consumesAction()) bad.append("hoe ").append(r).append("; ");
-            for (int x = -3; x <= 3; x++) {
-                expect(l, bad, new BlockPos(x, Y + 1, 2), bush(1));
-                expect(l, bad, new BlockPos(x, Y + 1, 3), bush(2));
-            }
-            have(l, p, bad, Items.SWEET_BERRIES, 14, 21);
-        });
-        step(s, "tall/glow_berries", (l, p, bad) -> {
-            BlockState head = Blocks.CAVE_VINES.defaultBlockState().setValue(CaveVines.BERRIES, true);
-            for (int x = -2; x <= 2; x++) {
-                l.setBlock(new BlockPos(x, Y + 5, 2), Blocks.STONE.defaultBlockState(), 2);
-                // vines of different lengths: the berries hang at different heights
-                if (x % 2 == 0) {
-                    l.setBlock(new BlockPos(x, Y + 4, 2), head, 2);
-                } else {
-                    l.setBlock(new BlockPos(x, Y + 4, 2), Blocks.CAVE_VINES_PLANT.defaultBlockState(), 2);
-                    l.setBlock(new BlockPos(x, Y + 3, 2), Blocks.CAVE_VINES_PLANT.defaultBlockState(), 2);
-                    l.setBlock(new BlockPos(x, Y + 2, 2), head, 2);
+            l.setBlock(new BlockPos(0, Y + 5, 3), Blocks.STONE.defaultBlockState(), 2);
+            l.setBlock(new BlockPos(0, Y + 4, 3), Blocks.CAVE_VINES.defaultBlockState().setValue(CaveVines.BERRIES, true), 2);
+            for (ItemStack held : new ItemStack[] {ItemStack.EMPTY, new ItemStack(Items.NETHERITE_HOE)}) {
+                hold(p, held);
+                for (BlockPos at : new BlockPos[] {new BlockPos(0, Y + 1, 2), new BlockPos(0, Y + 4, 3)}) {
+                    InteractionResult r = click(l, p, at);
+                    if (r != InteractionResult.PASS) bad.append(held.isEmpty() ? "hand " : "hoe ").append(at.toShortString()).append(' ').append(r).append(" (vanilla picks it); ");
                 }
             }
-            hold(p, new ItemStack(Items.NETHERITE_HOE));
-            InteractionResult r = click(l, p, new BlockPos(0, Y + 4, 2));
-            if (!r.consumesAction()) bad.append("hoe ").append(r).append("; ");
-            for (int x = -2; x <= 2; x++) {
-                BlockState at = l.getBlockState(new BlockPos(x, x % 2 == 0 ? Y + 4 : Y + 2, 2));
-                if (!(at.getBlock() instanceof CaveVines) || at.getValue(CaveVines.BERRIES)) bad.append("vine ").append(x).append(" is ").append(at).append("; ");
-            }
-            have(l, p, bad, Items.GLOW_BERRIES, 5, 5);
-        });
-        step(s, "tall/berries_off", (l, p, bad) -> {
-            Config.get().berries = false;
-            row(l, Blocks.GRASS_BLOCK, bush(3), 2, 1);
-            hold(p, new ItemStack(Items.NETHERITE_HOE));
-            InteractionResult r = click(l, p, new BlockPos(0, Y + 1, 2));
-            if (r != InteractionResult.PASS) bad.append("hoe ").append(r).append("; ");
             for (int x = -3; x <= 3; x++) expect(l, bad, new BlockPos(x, Y + 1, 2), bush(3));
+            if (!l.getBlockState(new BlockPos(0, Y + 4, 3)).getValue(CaveVines.BERRIES)) bad.append("glow berries picked; ");
         });
         step(s, "tall/mixed_field", (l, p, bad) -> {
             for (int x = -3; x <= -1; x++) l.setBlock(new BlockPos(x, Y + 1, 2), Scenarios.ripeWheat(), 2);
@@ -176,7 +145,6 @@ final class Plants {
         c.sugarCane = d.sugarCane;
         c.cactus = d.cactus;
         c.bamboo = d.bamboo;
-        c.berries = d.berries;
     }
 
     private interface Case {
@@ -187,7 +155,7 @@ final class Plants {
         s.server(srv -> {
             ServerLevel l = srv.overworld();
             ServerPlayer p = player(srv);
-            Config.get().sugarCane = Config.get().cactus = Config.get().bamboo = Config.get().berries = true;
+            Config.get().sugarCane = Config.get().cactus = Config.get().bamboo = true;
             platform(l);
             p.setGameMode(GameType.SURVIVAL);
             clean(l);

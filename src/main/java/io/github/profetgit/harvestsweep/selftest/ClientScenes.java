@@ -73,15 +73,8 @@ final class ClientScenes {
     }
 
     private static boolean click(Minecraft mc) {
-        try {
-            var m = Minecraft.class.getDeclaredMethod("startUseItem");
-            m.setAccessible(true);
-            m.invoke(mc);
-            return true;
-        } catch (ReflectiveOperationException e) {
-            SelfTest.record("click_method", false, e.toString());
-            return false;
-        }
+        ((io.github.profetgit.harvestsweep.mixin.MinecraftAccessor) mc).harvestsweep$startUseItem();
+        return true;
     }
 
     private static void aim(Minecraft mc, BlockPos at) {
@@ -171,13 +164,12 @@ final class ClientScenes {
 
     // ---------------------------------------------------------------------------------------------------- plants
 
-    /** Real clicks on tall plants and berries in both looks, every frame saved: the animations and their clean end. */
+    /** Real clicks on tall plants in both looks, every frame saved: the animations and their clean end. */
     private static void plants(Script s) {
         for (String style : List.of("pop", "cut")) {
-            for (String take : List.of("tall", "vines")) {
+            for (String take : List.of("tall")) {
                 String name = "plants_" + take + "_" + style;
-                boolean vines = take.equals("vines");
-                BlockPos at = vines ? new BlockPos(0, Y + 3, 2) : new BlockPos(0, Y + 1, 1);
+                BlockPos at = new BlockPos(0, Y + 2, 2);
                 s.run(mc -> ClientConfig.get().harvestAnimation = style);
                 s.server(srv -> {
                     ServerLevel l = srv.overworld();
@@ -188,18 +180,7 @@ final class ClientScenes {
                     io.github.profetgit.harvestsweep.Config.get().cactus = io.github.profetgit.harvestsweep.Config.get().bamboo = true;
                     io.github.profetgit.harvestsweep.net.ConfigPayload.broadcast(srv);
                     for (int x = -10; x <= 10; x++) for (int z = 1; z <= 13; z++) l.setBlock(new BlockPos(x, Y + 1, z), Blocks.AIR.defaultBlockState(), 2);
-                    if (vines) {
-                        BlockState head = Blocks.CAVE_VINES.defaultBlockState().setValue(net.minecraft.world.level.block.CaveVines.BERRIES, true);
-                        for (int x = -3; x <= 3; x++) {
-                            l.setBlock(new BlockPos(x, Y + 5, 2), Blocks.STONE.defaultBlockState(), 2);
-                            l.setBlock(new BlockPos(x, Y + 4, 2), x % 2 == 0 ? Blocks.CAVE_VINES_PLANT.defaultBlockState() : head, 2);
-                            if (x % 2 == 0) l.setBlock(new BlockPos(x, Y + 3, 2), head, 2);
-                        }
-                    } else {
-                        for (int x = -3; x <= 3; x++) {
-                            l.setBlock(new BlockPos(x, Y, 1), Blocks.GRASS_BLOCK.defaultBlockState(), 2);
-                            l.setBlock(new BlockPos(x, Y + 1, 1), Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE, 3), 2);
-                        }
+                    {
                         for (int x = -3; x <= -1; x++) {
                             l.setBlock(new BlockPos(x, Y, 2), Blocks.SAND.defaultBlockState(), 2);
                             for (int h = 1; h <= 3; h++) l.setBlock(new BlockPos(x, Y + h, 2), Blocks.SUGAR_CANE.defaultBlockState(), 2);
@@ -213,7 +194,8 @@ final class ClientScenes {
                         for (int h = 1; h <= 3; h++) l.setBlock(new BlockPos(3, Y + h, 2), Blocks.CACTUS.defaultBlockState(), 2);
                         l.setBlock(new BlockPos(3, Y + 4, 2), Blocks.CACTUS_FLOWER.defaultBlockState(), 2);
                     }
-                    Scenarios.player(srv).connection.teleport(0.5, Y + 1, vines ? -1.8 : -2.4, 0, vines ? -20 : 18);
+                    // the bushes in front were the click target; the plants at z 2 need a closer stand to be in reach
+                    Scenarios.player(srv).connection.teleport(0.5, Y + 1, -1.2, 0, 22);
                 }).waitTicks(60);
                 s.run(mc -> {
                     resetProbes();
@@ -222,17 +204,10 @@ final class ClientScenes {
                 s.capture(name, 90);
                 s.run(ClientScenes::click).waitTicks(80);
                 s.check("plants/" + take + "/" + style, mc -> {
-                    int want = vines ? 7 : 7 + 3 * 2 + 2 * 4 + 3;
+                    int want = 3 * 2 + 2 * 4 + 3;
                     boolean ok = Stalks.started == want && Stalks.finished == want && Stalks.live() == 0 && Sweeper.revertedCells == 0 && Stalks.seedlingViolations == 0;
                     for (int x = -3; x <= 3 && ok; x++) {
-                        if (vines) {
-                            BlockState v = mc.level.getBlockState(new BlockPos(x, x % 2 == 0 ? Y + 3 : Y + 4, 2));
-                            ok = v.getBlock() instanceof net.minecraft.world.level.block.CaveVines && !v.getValue(net.minecraft.world.level.block.CaveVines.BERRIES);
-                        } else {
-                            BlockState b = mc.level.getBlockState(new BlockPos(x, Y + 1, 1));
-                            ok = b.is(Blocks.SWEET_BERRY_BUSH) && b.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) == 1
-                                && (x == 2 || x == -4 || !mc.level.getBlockState(new BlockPos(x, Y + 1, 2)).isAir()) && mc.level.getBlockState(new BlockPos(x, Y + 2, 2)).isAir();
-                        }
+                        ok = (x == 2 || !mc.level.getBlockState(new BlockPos(x, Y + 1, 2)).isAir()) && mc.level.getBlockState(new BlockPos(x, Y + 2, 2)).isAir();
                     }
                     return ok ? null : "stalks " + Stalks.started + "/" + Stalks.finished + " (want " + want + ") live " + Stalks.live() + " reverted " + Sweeper.revertedCells
                         + " under " + Stalks.seedlingViolations + ", or the client's blocks differ";
@@ -427,6 +402,45 @@ final class ClientScenes {
         return ps.last().pose().transformPosition(new Vector3f(point), new Vector3f());
     }
 
+    /** The posed hoe reaches the screen: one frozen pose, shot with the hoe in hand and with the hand empty, must differ. */
+    private static void hoeDrawn(Script s) {
+        int[][] shots = new int[2][];
+        s.server(srv -> {
+            Scenarios.cmd(srv, "time set 6000");
+            arm(Scenarios.player(srv), srv.overworld());
+            Scenarios.ripeField(srv.overworld(), Scenarios.ripeWheat());
+        }).waitTicks(80);
+        for (int i = 0; i < 2; i++) {
+            int n = i;
+            s.run(mc -> {
+                aim(mc, CLICK);
+                Sweeper.devStep = 0f;
+                Sweeper.devTau = 2.5f;
+                mc.particleEngine.clearParticles();
+            }).waitTicks(10).run(mc -> SelfTest.grab(mc, img -> {
+                try (img) {
+                    // right of and below the crosshair, above the hotbar: where the blade is at this moment
+                    int w = img.getWidth(), h = img.getHeight(), x0 = w * 3 / 20, x1 = w * 19 / 20, y0 = h * 7 / 20, y1 = h * 4 / 5;
+                    int[] out = new int[(x1 - x0) * (y1 - y0)];
+                    for (int y = y0, k = 0; y < y1; y++) for (int x = x0; x < x1; x++) out[k++] = img.getPixel(x, y);
+                    shots[n] = out;
+                }
+            })).until("hoe shot " + n, 200, mc -> shots[n] != null);
+            if (i == 0) s.server(srv -> Scenarios.player(srv).setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY)).waitTicks(20);
+        }
+        s.check("beat/hoe_drawn", mc -> {
+            int changed = 0;
+            for (int k = 0; k < shots[0].length; k++) {
+                int a = shots[0][k], b = shots[1][k];
+                if (Math.abs((a & 255) - (b & 255)) > 24 || Math.abs((a >> 8 & 255) - (b >> 8 & 255)) > 24 || Math.abs((a >> 16 & 255) - (b >> 16 & 255)) > 24) changed++;
+            }
+            double part = changed / (double) shots[0].length;
+            Sweeper.devTau = Float.NaN;
+            SelfTest.record("beat/hoe_drawn/detail", part >= 0.01, String.format("%.2f%% of the view changes with the hoe in hand (limit 1%%)", part * 100));
+            return part >= 0.01 ? null : String.format("the hoe is not on screen (%.2f%% of the view changes)", part * 100);
+        });
+    }
+
     /**
      * Timings of PRD pillar 2 in the real client for Haste 0-5 and Mining Fatigue 0-3: the swing length, contact at 0.4 S, the
      * wave inside the strike window and never shorter than 3 ticks, everything finished within 1.5 s; and the pose's sideways
@@ -436,6 +450,7 @@ final class ClientScenes {
         List<String[]> combos = new ArrayList<>();
         for (int h = 0; h <= 5; h++) combos.add(new String[] {"haste" + h, h == 0 ? "" : "haste " + (h - 1)});
         for (int f = 1; f <= 3; f++) combos.add(new String[] {"fatigue" + f, "mining_fatigue " + (f - 1)});
+        hoeDrawn(s);
         s.server(srv -> {
             Scenarios.cmd(srv, "time set 11500");
             arm(Scenarios.player(srv), srv.overworld());
@@ -552,6 +567,7 @@ final class ClientScenes {
                 rotMoved[0] = false;
                 click(mc);
             }).each(50, mc -> {
+                //? if >=26.1 {
                 try {
                     var f = mc.player.firstPersonHandsAndItems().getClass().getDeclaredField("mainHandHeight");
                     f.setAccessible(true);
@@ -559,6 +575,8 @@ final class ClientScenes {
                 } catch (ReflectiveOperationException e) {
                     minHeight[0] = -1f;
                 }
+                //?} else
+                /*minHeight[0] = Math.min(minHeight[0], ((io.github.profetgit.harvestsweep.mixin.HandHeightAccessor) mc.gameRenderer.itemInHandRenderer).harvestsweep$mainHandHeight());*/
                 float p = mc.player.getSwingAnimation(0f);
                 if (p + 0.001f < swingProgress[0] && swingProgress[0] < 0.9f) restarted[0] = true;
                 swingProgress[0] = p;

@@ -1,9 +1,14 @@
 package io.github.profetgit.harvestsweep.harvest;
 
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
 import io.github.profetgit.harvestsweep.HarvestSweep;
 import io.github.profetgit.harvestsweep.mixin.AttachedStemAccessor;
 import io.github.profetgit.harvestsweep.mixin.CropBlockAccessor;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -11,9 +16,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AttachedStemBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
@@ -29,32 +35,43 @@ import net.minecraft.world.level.block.StemBlock;
 import net.minecraft.world.level.block.SugarCaneBlock;
 import net.minecraft.world.level.block.SweetBerryBushBlock;
 import net.minecraft.world.level.block.VegetationBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Which blocks are harvestable crops, when they are ripe and what they turn into (PRD section 5.3). Modded crops are
  * recognised by what they are, with no list: crop blocks, plants with an age growing on farmland or tagged as crops,
  * and the fruit of any stem. Two more kinds are harvested their own way: tall plants (sugar cane, cactus, bamboo: all
- * but the bottom block is cut) and berries (sweet berry bushes and cave vines: picked, the plant stays).
+ * but the bottom block is cut). Sweet berry bushes and cave vines are left to vanilla's own right-click.
  */
 public final class CropKind {
     public static final TagKey<Block> HARVESTABLE = TagKey.create(Registries.BLOCK, HarvestSweep.id("harvestable"));
     public static final TagKey<Block> EXCLUDED = TagKey.create(Registries.BLOCK, HarvestSweep.id("excluded"));
+    public static final TagKey<Item> FARM_ITEMS = TagKey.create(Registries.ITEM, HarvestSweep.id("farm_items"));
 
-    public enum Kind { CROP, FRUIT, TALL, BUSH }
+    public enum Kind { CROP, FRUIT, TALL }
 
     /** The longest column a tall plant is cut as (bamboo grows to 16). */
     private static final int MAX_COLUMN = 24;
 
     private static Set<Block> fruits;
+    //? if >=1.20.5 {
+    private static final Class<?>[] USE_ARGS = {BlockState.class, Level.class, BlockPos.class, Player.class, BlockHitResult.class};
+    //?} else
+    /*private static final Class<?>[] USE_ARGS = {BlockState.class, Level.class, BlockPos.class, Player.class, net.minecraft.world.InteractionHand.class, BlockHitResult.class};*/
+    /** The runtime name of {@code useWithoutItem}: not that on a loader that runs under other names, so found by its shape. */
+    private static final String USE_NAME = Arrays.stream(BlockBehaviour.class.getDeclaredMethods())
+        .filter(m -> m.getReturnType() == InteractionResult.class && Arrays.equals(m.getParameterTypes(), USE_ARGS))
+        .map(Method::getName).findFirst().orElse("useWithoutItem");
     private static final ClassValue<Boolean> OWN_HARVEST = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
             for (Class<?> c = type; c != null && !c.getName().startsWith("net.minecraft."); c = c.getSuperclass()) {
-                for (var m : c.getDeclaredMethods()) if (m.getName().equals("useWithoutItem")) return true;
+                for (var m : c.getDeclaredMethods()) if (m.getName().equals(USE_NAME) && Arrays.equals(m.getParameterTypes(), USE_ARGS)) return true;
             }
             return false;
         }
@@ -68,13 +85,18 @@ public final class CropKind {
         if (fruits == null) {
             Set<Block> found = new HashSet<>();
             for (Block b : BuiltInRegistries.BLOCK) {
-                if (b instanceof AttachedStemBlock) {
-                    BuiltInRegistries.BLOCK.getOptional(((AttachedStemAccessor) b).harvestsweep$fruit()).ifPresent(found::add);
-                }
+                if (b instanceof AttachedStemBlock stem && fruitOf(stem) != null) found.add(fruitOf(stem));
             }
             fruits = found;
         }
         return fruits;
+    }
+
+    private static Block fruitOf(AttachedStemBlock stem) {
+        //? if >=1.20.5 {
+        return BuiltInRegistries.BLOCK.getOptional(((AttachedStemAccessor) stem).harvestsweep$fruit()).orElse(null);
+        //?} else
+        /*return ((AttachedStemAccessor) stem).harvestsweep$fruit();*/
     }
 
     private static boolean isFruit(BlockState s) {
@@ -92,7 +114,7 @@ public final class CropKind {
 
     /** A crop whose own mod picks it with a right-click (regrowing vines and bushes): that click is left to the mod. */
     public static boolean hasOwnHarvest(BlockState s) {
-        return isBush(s) || OWN_HARVEST.get(s.getBlock().getClass());
+        return OWN_HARVEST.get(s.getBlock().getClass());
     }
 
     public static boolean isTall(BlockState s) {
@@ -100,21 +122,17 @@ public final class CropKind {
         return b instanceof SugarCaneBlock || b instanceof CactusBlock || b instanceof BambooStalkBlock;
     }
 
-    public static boolean isBush(BlockState s) {
-        return s.getBlock() instanceof SweetBerryBushBlock || s.getBlock() instanceof CaveVines;
-    }
-
     public static Kind kind(BlockState s) {
-        return isTall(s) ? Kind.TALL : isBush(s) ? Kind.BUSH : isFruit(s) ? Kind.FRUIT : Kind.CROP;
+        return isTall(s) ? Kind.TALL : isFruit(s) ? Kind.FRUIT : Kind.CROP;
     }
 
     /** False when the server's settings leave this kind of plant alone. */
-    public static boolean enabled(BlockState s, boolean sugarCane, boolean cactus, boolean bamboo, boolean berries) {
+    public static boolean enabled(BlockState s, boolean sugarCane, boolean cactus, boolean bamboo) {
         Block b = s.getBlock();
         if (b instanceof SugarCaneBlock) return sugarCane;
         if (b instanceof CactusBlock) return cactus;
         if (b instanceof BambooStalkBlock) return bamboo;
-        return berries || !isBush(s);
+        return true;
     }
 
     /**
@@ -147,7 +165,9 @@ public final class CropKind {
     /** A block the mod may ever harvest. */
     public static boolean supported(BlockState s) {
         if (s.is(EXCLUDED) || s.is(Blocks.TORCHFLOWER_CROP)) return false;
-        if (isTall(s) || isBush(s)) return true;
+        // berries: vanilla picks them with a right-click
+        if (s.getBlock() instanceof SweetBerryBushBlock || s.getBlock() instanceof CaveVines) return false;
+        if (isTall(s)) return true;
         Block b = s.getBlock();
         // two-block-tall plants: breaking one half without the other loses or doubles drops
         if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return false;
@@ -171,10 +191,9 @@ public final class CropKind {
 
     /** Fruit blocks are ripe only while their own stem is attached to them. */
     public static boolean hasAttachedStem(Level level, BlockPos pos, BlockState fruit) {
-        ResourceKey<Block> key = BuiltInRegistries.BLOCK.getResourceKey(fruit.getBlock()).orElse(null);
         for (Direction d : Direction.Plane.HORIZONTAL) {
             BlockState n = level.getBlockState(pos.relative(d));
-            if (n.getBlock() instanceof AttachedStemBlock stem && ((AttachedStemAccessor) stem).harvestsweep$fruit().equals(key)
+            if (n.getBlock() instanceof AttachedStemBlock stem && fruitOf(stem) == fruit.getBlock()
                 && n.getValue(HorizontalDirectionalBlock.FACING) == d.getOpposite()) return true;
         }
         return false;
@@ -184,8 +203,6 @@ public final class CropKind {
         if (!supported(s)) return false;
         // a tall plant is ripe at the one place it is cut: right above its bottom block
         if (isTall(s)) return level.getBlockState(pos.below()).is(s.getBlock()) && !level.getBlockState(pos.below(2)).is(s.getBlock());
-        if (s.getBlock() instanceof SweetBerryBushBlock) return s.getValue(SweetBerryBushBlock.AGE) >= SweetBerryBushBlock.MAX_AGE;
-        if (s.getBlock() instanceof CaveVines) return s.getValue(CaveVines.BERRIES);
         if (isFruit(s)) return hasAttachedStem(level, pos, s);
         if (s.getBlock() instanceof CropBlock c) return c.isMaxAge(s);
         if (s.getBlock() instanceof NetherWartBlock) return s.getValue(NetherWartBlock.AGE) >= NetherWartBlock.MAX_AGE;
@@ -199,10 +216,24 @@ public final class CropKind {
     /** The state left behind after harvesting: youngest age, or air for a fruit (its stem stays and straightens). */
     public static BlockState replant(BlockState s) {
         if (isFruit(s) || isTall(s) || s.is(Blocks.CACTUS_FLOWER)) return Blocks.AIR.defaultBlockState();
-        if (s.getBlock() instanceof SweetBerryBushBlock) return s.setValue(SweetBerryBushBlock.AGE, 1);
-        if (s.getBlock() instanceof CaveVines) return s.setValue(CaveVines.BERRIES, false);
         IntegerProperty age = ageOf(s);
         return age == null ? s : s.setValue(age, minAge(age));
+    }
+
+    /** Seeds and crops: the {@code farm_items} tag, plus anything that plants a crop. */
+    public static boolean isFarmItem(ItemStack stack) {
+        if (stack.is(FARM_ITEMS)) return true;
+        if (!(stack.getItem() instanceof BlockItem item)) return false;
+        Block b = item.getBlock();
+        return b instanceof CropBlock || b instanceof NetherWartBlock || b instanceof CocoaBlock;
+    }
+
+    /**
+     * Whether the main hand counts as empty on this plant. A farm item does on replanted crops only: on melons, pumpkins
+     * and tall plants, clicking with their own item is how they are built or stacked.
+     */
+    public static boolean handFree(ItemStack main, BlockState plant, boolean farmItems) {
+        return main.isEmpty() || farmItems && replants(plant) && isFarmItem(main);
     }
 
     /** True when harvesting needs a seed to put the plant back. */
@@ -213,7 +244,6 @@ public final class CropKind {
     /** Dev helper for /harvestsweep grow: the fully grown state of a crop, or null when it is no crop or already ripe. */
     public static BlockState grown(BlockState s) {
         if (!supported(s) || isFruit(s) || isTall(s)) return null;
-        if (s.getBlock() instanceof CaveVines) return s.getValue(CaveVines.BERRIES) ? null : s.setValue(CaveVines.BERRIES, true);
         IntegerProperty age = ageOf(s);
         if (age == null) return null;
         int max = s.getBlock() instanceof CropBlock c ? c.getMaxAge() : maxAge(age);

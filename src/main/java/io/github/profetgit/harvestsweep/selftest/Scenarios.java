@@ -552,7 +552,8 @@ final class Scenarios {
         EMPTY(() -> ItemStack.EMPTY), HOE(() -> new ItemStack(Items.IRON_HOE)), BREAD(() -> new ItemStack(Items.BREAD, 8)),
         SHIELD(() -> new ItemStack(Items.SHIELD)), PEARL(() -> new ItemStack(Items.ENDER_PEARL, 8)),
         COBBLE(() -> new ItemStack(Items.COBBLESTONE, 8)), TORCH(() -> new ItemStack(Items.TORCH, 8)),
-        BONE_MEAL(() -> new ItemStack(Items.BONE_MEAL, 8)), SEEDS(() -> new ItemStack(Items.WHEAT_SEEDS, 8));
+        BONE_MEAL(() -> new ItemStack(Items.BONE_MEAL, 8)), SEEDS(() -> new ItemStack(Items.WHEAT_SEEDS, 8)),
+        CARROT(() -> new ItemStack(Items.CARROT, 8));
 
         final Supplier<ItemStack> make;
 
@@ -614,16 +615,31 @@ final class Scenarios {
                 for (H o : H.values()) {
                     cases++;
                     Obs got = click(srv, m, o, false, GameType.SURVIVAL);
-                    boolean ours = m == H.EMPTY || m == H.HOE;
+                    boolean farm = m == H.SEEDS || m == H.CARROT;
+                    boolean ours = m == H.EMPTY || m == H.HOE || farm;
                     String id = m + "/" + o;
                     if (ours) {
-                        // table: empty -> single (or the offhand hoe sweeps), hoe -> sweep; the follow-up is refused
+                        // table: empty or a farm item -> single (or the offhand hoe sweeps), hoe -> sweep; the follow-up is refused
                         boolean ok = got.harvested() && got.swing() && !got.using() && !got.pearl() && !got.placed()
                             && (o == H.SEEDS || got.offCount() == o.make.get().getCount()) && got.food() == 10;
                         if (!ok) bad.append(id).append(" should harvest, swing, and leave the offhand alone: ").append(got).append("; ");
                     } else if (!got.equals(vanilla.get(id))) {
                         bad.append(id).append(" differs from vanilla: ").append(got).append(" vs ").append(vanilla.get(id)).append("; ");
                     }
+                }
+            }
+            // switched off, a held seed or carrot is vanilla again; a melon or sugar cane never counts them as a free hand
+            cfg.farmItems = false;
+            for (H m : new H[] {H.SEEDS, H.CARROT}) {
+                cases++;
+                Obs got = click(srv, m, H.EMPTY, false, GameType.SURVIVAL);
+                if (got.harvested() || !got.equals(vanilla.get(m + "/" + H.EMPTY))) bad.append("farm items off, ").append(m).append(": ").append(got).append("; ");
+            }
+            cfg.farmItems = true;
+            for (ItemStack held : new ItemStack[] {new ItemStack(Items.WHEAT_SEEDS), new ItemStack(Items.SUGAR_CANE)}) {
+                for (BlockState plant : new BlockState[] {Blocks.MELON.defaultBlockState(), Blocks.SUGAR_CANE.defaultBlockState()}) {
+                    cases++;
+                    if (CropKind.handFree(held, plant, true)) bad.append(held).append(" counts as a free hand on ").append(plant).append("; ");
                 }
             }
             cases += 3;
@@ -709,15 +725,8 @@ final class Scenarios {
 
     private static final BlockPos MP_CROP = new BlockPos(0, Y + 1, 1);
     private static boolean click(Minecraft mc) {
-        try {
-            var m = Minecraft.class.getDeclaredMethod("startUseItem");
-            m.setAccessible(true);
-            m.invoke(mc);
-            return true;
-        } catch (ReflectiveOperationException e) {
-            SelfTest.record("mp/click_method", false, e.toString());
-            return false;
-        }
+        ((io.github.profetgit.harvestsweep.mixin.MinecraftAccessor) mc).harvestsweep$startUseItem();
+        return true;
     }
 
     private static void say(Minecraft mc, String command) {
@@ -741,6 +750,7 @@ final class Scenarios {
         Script s = new Script();
         int[] ticks = {0};
         boolean[] swung = {false};
+        int[] fed = {20};
         s.until("join", 2400, mc -> mc.player != null && mc.level != null && mc.gui.screen() == null).waitTicks(40);
         s.run(mc -> io.github.profetgit.harvestsweep.HarvestSweep.LOG.info("HS-MP {} ready", role));
         s.until("platform", 2400, mc -> mc.level.getBlockState(new BlockPos(0, Y - 1, 0)).is(Blocks.STONE) && mc.level.getBlockState(MP_CROP).is(Blocks.WHEAT));
@@ -748,7 +758,9 @@ final class Scenarios {
             new String[] {"single_offhand_block", "item replace entity @s weapon.mainhand with minecraft:air|item replace entity @s weapon.offhand with minecraft:cobblestone 8", "single"},
             new String[] {"single_offhand_food", "item replace entity @s weapon.mainhand with minecraft:air|item replace entity @s weapon.offhand with minecraft:bread 8|effect give @s minecraft:hunger 1 0 true", "single"},
             new String[] {"sweep_offhand_pearl", "item replace entity @s weapon.mainhand with minecraft:netherite_hoe|item replace entity @s weapon.offhand with minecraft:ender_pearl 8", "sweep"},
-            new String[] {"single_offhand_shield", "item replace entity @s weapon.mainhand with minecraft:air|item replace entity @s weapon.offhand with minecraft:shield", "single"});
+            new String[] {"single_offhand_shield", "item replace entity @s weapon.mainhand with minecraft:air|item replace entity @s weapon.offhand with minecraft:shield", "single"},
+            // last: it leaves the player hungry. Beetroot is food the client eats through a second packet
+            new String[] {"single_main_beetroot", "item replace entity @s weapon.mainhand with minecraft:beetroot 8|item replace entity @s weapon.offhand with minecraft:air|difficulty easy|effect give @s minecraft:hunger 4 255 true", "single"});
         for (String[] r : rounds) {
             boolean sweep = r[2].equals("sweep");
             BlockPos crop = sweep ? MP_CROP.east(0) : MP_CROP;
@@ -757,13 +769,18 @@ final class Scenarios {
                 say(mc, "tp @s 0.5 " + (Y + 1) + " -0.5 0 35");
                 say(mc, "fill -10 " + (Y + 1) + " 1 10 " + (Y + 1) + " 13 minecraft:wheat[age=7]");
                 swung[0] = false;
-            }).waitTicks(20).run(mc -> aim(mc, crop)).waitTicks(4)
+            })
+                // the hunger effect has to eat through the saturation peaceful left behind
+                .waitTicks(r[0].equals("single_main_beetroot") ? 100 : 20).run(mc -> aim(mc, crop)).waitTicks(4)
                 .run(mc -> {
                     io.github.profetgit.harvestsweep.HarvestSweep.LOG.info("HS-MP click: hit {} crop {} pos {} rot {}/{} main {} off {}", mc.hitResult instanceof BlockHitResult bh ? bh.getBlockPos() + " " + mc.level.getBlockState(bh.getBlockPos()) : String.valueOf(mc.hitResult), mc.level.getBlockState(MP_CROP), mc.player.position(),
                         mc.player.getYRot(), mc.player.getXRot(), mc.player.getMainHandItem(), mc.player.getOffhandItem());
+                    fed[0] = mc.player.getFoodData().getFoodLevel();
+                    // the button stays down, so an eat the server accepted would run to its end
+                    if (r[0].equals("single_main_beetroot")) mc.options.keyUse.setDown(true);
                     click(mc);
                 })
-                .each(24, mc -> {
+                .each(r[0].equals("single_main_beetroot") ? 42 : 24, mc -> {
                     if (mc.player.isSwinging()) swung[0] = true;
                 })
                 .check("mp/" + role + "/" + r[0], mc -> {
@@ -779,8 +796,17 @@ final class Scenarios {
                     if (sweep && gone < 21) return "sweep took only " + gone + "/" + total;
                     if (!swung[0]) return "own arm never swung";
                     if (!l.getBlockState(MP_CROP.above()).isAir()) return "offhand block was placed above the crop";
-                    if (mc.player.isUsingItem()) return "client is using the offhand item";
+                    boolean held = r[0].equals("single_main_beetroot");
+                    if (held) mc.options.keyUse.setDown(false);
+                    // holding the button, the next click on the replanted crop may eat: vanilla's own behaviour
+                    if (!held && mc.player.isUsingItem()) return "client is using the offhand item";
                     if (mc.player.getFoodData().getFoodLevel() != 20 && r[0].contains("food")) return "food changed " + mc.player.getFoodData().getFoodLevel();
+                    if (r[0].equals("single_main_beetroot")) {
+                        ItemStack beets = mc.player.getMainHandItem();
+                        if (fed[0] >= 20) return "the player was not hungry, the round proves nothing";
+                        if (mc.player.getFoodData().getFoodLevel() > fed[0]) return "ate the held beetroot: food " + fed[0] + " -> " + mc.player.getFoodData().getFoodLevel();
+                        if (!beets.is(Items.BEETROOT) || beets.getCount() != 8) return "main hand is " + beets + ", expected 8 beetroot";
+                    }
                     ItemStack off = mc.player.getOffhandItem();
                     if (!off.isEmpty() && off.getCount() != 8 && !off.is(Items.SHIELD)) return "offhand stack is " + off.getCount() + ", expected 8";
                     return null;

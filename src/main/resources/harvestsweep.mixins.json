@@ -8,7 +8,10 @@
     "CropBlockAccessor"
   ],
   "client": [
-    "MinecraftMixin"
+    "HandHeightAccessor",
+    "MinecraftAccessor",
+    "MinecraftMixin",
+    "ParticleEngineAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

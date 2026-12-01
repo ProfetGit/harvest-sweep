@@ -2,6 +2,7 @@ package io.github.profetgit.harvestsweep.selftest;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import io.github.profetgit.harvestsweep.HarvestSweep;
+import io.github.profetgit.harvestsweep.platform.Platform;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -73,7 +75,7 @@ public final class SelfTest {
         if (captureLeft <= 0) return;
         Path out = Path.of(OUT, "frames", captureName, String.format("f%03d.png", captureFrame++));
         captureLeft--;
-        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), (NativeImage img) -> WRITER.execute(() -> {
+        grab(mc, (NativeImage img) -> WRITER.execute(() -> {
             try (img) {
                 Files.createDirectories(out.getParent());
                 img.writeToFile(out);
@@ -81,6 +83,14 @@ public final class SelfTest {
                 HarvestSweep.LOG.warn("[selftest] frame write failed: {}", e.toString());
             }
         }));
+    }
+
+    /** The frame as it is now; the receiver closes it. */
+    static void grab(Minecraft mc, Consumer<NativeImage> to) {
+        //? if >=1.21.5 {
+        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), to);
+        //?} else
+        /*to.accept(Screenshot.takeScreenshot(mc.getMainRenderTarget()));*/
     }
 
     static boolean capturing() {
@@ -107,7 +117,7 @@ public final class SelfTest {
         } catch (InterruptedException ignored) {
         }
         String json = String.format("{\"loader\":\"%s\",\"mc\":\"%s\",\"results\":[%s]}%n",
-            "fabric", net.minecraft.SharedConstants.getCurrentVersion().name(), String.join(",", RESULTS));
+            Platform.get().loader(), net.minecraft.SharedConstants.getCurrentVersion().name(), String.join(",", RESULTS));
         try {
             Files.createDirectories(Path.of(OUT));
             Files.writeString(Path.of(OUT, "results.json"), json);

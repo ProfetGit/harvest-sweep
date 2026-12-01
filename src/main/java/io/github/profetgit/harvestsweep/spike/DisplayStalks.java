@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -15,13 +14,12 @@ import org.joml.Vector3f;
 
 /**
  * M2 spike, approach B (PRD 5.5): server-spawned block_display stalks, the technique Timber uses. After the sweep
- * wave breaks a crop (the wave tick runs first; this listener is registered later), the seedling is swapped for air,
+ * wave breaks a crop (the wave tick runs first), the seedling is swapped for air,
  * a display with the old crop appears, tips over for FALL ticks and is killed; then the seedling grows in as a display
  * and the real block goes back. Only active with -Dharvestsweep.approach=B (test builds). Kept for the evidence.
  */
 public final class DisplayStalks {
     static final int HOLD = 1, FALL = 6, GROW = 4;
-    private static boolean registered;
     private static int ids;
 
     private static final class Job {
@@ -57,10 +55,6 @@ public final class DisplayStalks {
     }
 
     public static void onSweep(ServerLevel level, int dir, boolean fromRight, long start, List<BlockPos> positions, int[] ticks) {
-        if (!registered) {
-            registered = true;
-            ServerTickEvents.END_LEVEL_TICK.register(DisplayStalks::tick);
-        }
         float rx = -Arc.forwardZ(dir), rz = Arc.forwardX(dir);
         float len = (float) Math.sqrt(rx * rx + rz * rz);
         float s = fromRight ? -1 : 1;
@@ -122,7 +116,7 @@ public final class DisplayStalks {
         run(j.level, "kill @e[type=minecraft:block_display,tag=" + j.tag() + "]");
     }
 
-    private static void tick(ServerLevel level) {
+    public static void tick(ServerLevel level) {
         if (JOBS.isEmpty()) return;
         long now = level.getGameTime();
         Iterator<Job> it = JOBS.iterator();

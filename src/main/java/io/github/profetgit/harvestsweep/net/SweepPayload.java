@@ -1,11 +1,10 @@
 package io.github.profetgit.harvestsweep.net;
 
 import io.github.profetgit.harvestsweep.HarvestSweep;
+import io.github.profetgit.harvestsweep.platform.Platform;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -67,10 +66,6 @@ public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolea
         return origin.offset(c.dx, c.dy, c.dz);
     }
 
-    static void register() {
-        PayloadTypeRegistry.clientboundPlay().register(TYPE, CODEC);
-    }
-
     /** Called by the sweep start once its cells are fixed: to every tracking player whose client registered the payload. */
     public static void send(ServerLevel level, ServerPlayer sweeper, InteractionHand hand, BlockPos clicked, int dir, boolean fromRight,
                             long start, int swing, int contact, List<BlockPos> positions, int[] ticks) {
@@ -96,10 +91,11 @@ public record SweepPayload(int id, int sweeper, BlockPos origin, int dir, boolea
     }
 
     private static void broadcast(ServerLevel level, ServerPlayer sweeper, SweepPayload payload) {
-        BlockPos clicked = payload.origin;
-        for (ServerPlayer viewer : PlayerLookup.tracking(level, clicked)) {
-            if (ServerPlayNetworking.canSend(viewer, TYPE)) ServerPlayNetworking.send(viewer, payload);
+        Platform platform = Platform.get();
+        Collection<ServerPlayer> viewers = platform.tracking(level, payload.origin);
+        for (ServerPlayer viewer : viewers) {
+            if (platform.canSend(viewer, TYPE)) platform.send(viewer, payload);
         }
-        if (!PlayerLookup.tracking(level, clicked).contains(sweeper) && ServerPlayNetworking.canSend(sweeper, TYPE)) ServerPlayNetworking.send(sweeper, payload);
+        if (!viewers.contains(sweeper) && platform.canSend(sweeper, TYPE)) platform.send(sweeper, payload);
     }
 }

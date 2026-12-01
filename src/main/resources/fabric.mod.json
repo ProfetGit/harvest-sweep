@@ -15,13 +15,13 @@
   "environment": "*",
   "entrypoints": {
     "main": [
-      "io.github.profetgit.harvestsweep.HarvestSweep"
+      "io.github.profetgit.harvestsweep.platform.fabric.FabricEntry"
     ],
     "client": [
-      "io.github.profetgit.harvestsweep.client.HarvestSweepClient"
+      "io.github.profetgit.harvestsweep.platform.fabric.FabricClient"
     ],
     "modmenu": [
-      "io.github.profetgit.harvestsweep.client.ui.ModMenuEntry"
+      "io.github.profetgit.harvestsweep.platform.fabric.ModMenuEntry"
     ]
   },
   "mixins": [
@@ -34,7 +34,7 @@
   "depends": {
     "fabricloader": ">=${fabric_loader}",
     "fabric-api": "*",
-    "minecraft": "~${mc}",
-    "java": ">=25"
+    "minecraft": "${mc_range}",
+    "java": ">=${java}"
   }
 }

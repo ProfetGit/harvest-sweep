@@ -1,6 +1,7 @@
 package io.github.profetgit.harvestsweep.selftest;
 
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -16,7 +17,9 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+//? if >=1.21.2 {
 import net.minecraft.world.item.ToolMaterial;
+//?}
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
@@ -51,34 +54,111 @@ public final class TestMods {
         return ResourceKey.create(registry, Identifier.fromNamespaceAndPath(NS, name));
     }
 
-    private static Block block(String name, Function<BlockBehaviour.Properties, Block> make, Block like) {
+    private static Block block(BiConsumer<ResourceKey<Block>, Block> to, String name, Function<BlockBehaviour.Properties, Block> make, Block like) {
         ResourceKey<Block> key = key(Registries.BLOCK, name);
         // not a copy of a crop's properties: wheat's map colour reads wheat's own age property
         BlockBehaviour.Properties p = like == Blocks.WHEAT ? BlockBehaviour.Properties.of().noCollision().instabreak().randomTicks() : BlockBehaviour.Properties.ofFullCopy(like);
-        return Registry.register(BuiltInRegistries.BLOCK, key, make.apply(p.setId(key)));
+        Block made = make.apply(p.setId(key));
+        to.accept(key, made);
+        return made;
     }
 
-    private static Item item(String name, Function<Item.Properties, Item> make) {
+    private static Item item(BiConsumer<ResourceKey<Item>, Item> to, String name, Function<Item.Properties, Item> make) {
         ResourceKey<Item> key = key(Registries.ITEM, name);
-        return Registry.register(BuiltInRegistries.ITEM, key, make.apply(new Item.Properties().setId(key)));
+        Item made = make.apply(new Item.Properties().setId(key));
+        to.accept(key, made);
+        return made;
     }
 
-    public static void register() {
-        flax = block("flax", Flax::new, Blocks.WHEAT);
-        flaxSeeds = item("flax_seeds", p -> new BlockItem(flax, p));
-        herb = block("herb", Herb::new, Blocks.WHEAT);
-        herbItem = item("herb", p -> new BlockItem(herb, p));
-        vine = block("vine", Vine::new, Blocks.WHEAT);
-        gourd = block("gourd", Block::new, Blocks.MELON);
-        gourdStem = block("attached_gourd_stem", p -> new Stem(key(Registries.BLOCK, "gourd_stem"), key(Registries.BLOCK, "gourd"),
-            key(Registries.ITEM, "flax_seeds"), BlockTags.SUPPORTS_STEM_CROPS, p), Blocks.ATTACHED_MELON_STEM);
+    // modded hoes: one of iron grade with its own durability, one with a material tag of its own that is very durable
+    //? if >=1.21.2 {
+    private static Item bronze(Item.Properties p) {
         ToolMaterial iron = ToolMaterial.IRON;
-        // iron grade with its own durability
-        bronzeHoe = item("bronze_hoe", p -> new Item(p.hoe(new ToolMaterial(iron.incorrectBlocksForDrops(), 400, 6f, 1f, 10, iron.repairItems()), -2f, -1f)));
-        // a material tag of its own and very durable
-        mythicHoe = item("mythic_hoe", p -> new Item(p.hoe(new ToolMaterial(TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(NS, "incorrect_for_mythic_tool")),
-            4000, 12f, 5f, 20, iron.repairItems()), -4f, 0f)));
-        plainHoe = item("plain_stick", Item::new);
+        return hoe(new ToolMaterial(iron.incorrectBlocksForDrops(), 400, 6f, 1f, 10, iron.repairItems()), -2f, -1f, p);
+    }
+
+    private static Item mythic(Item.Properties p) {
+        return hoe(new ToolMaterial(TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(NS, "incorrect_for_mythic_tool")),
+            4000, 12f, 5f, 20, ToolMaterial.IRON.repairItems()), -4f, 0f, p);
+    }
+
+    // since 26.3 any item can till through a component, before that it is a hoe class
+    private static Item hoe(ToolMaterial material, float damage, float speed, Item.Properties p) {
+        //? if >=26.3 {
+        return new Item(p.hoe(material, damage, speed));
+        //?} else
+        /*return new net.minecraft.world.item.HoeItem(material, damage, speed, p);*/
+    }
+    //?} else {
+    /*private static Item bronze(Item.Properties p) {
+        return hoe(net.minecraft.world.item.Tiers.IRON.getIncorrectBlocksForDrops(), 400, 6f, p);
+    }
+
+    private static Item mythic(Item.Properties p) {
+        return hoe(TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(NS, "incorrect_for_mythic_tool")), 4000, 12f, p);
+    }
+
+    private static Item hoe(TagKey<Block> incorrect, int uses, float speed, Item.Properties p) {
+        net.minecraft.world.item.Tier material = new net.minecraft.world.item.Tier() {
+            @Override
+            public int getUses() {
+                return uses;
+            }
+
+            @Override
+            public float getSpeed() {
+                return speed;
+            }
+
+            @Override
+            public float getAttackDamageBonus() {
+                return 1f;
+            }
+
+            @Override
+            public TagKey<Block> getIncorrectBlocksForDrops() {
+                return incorrect;
+            }
+
+            @Override
+            public int getEnchantmentValue() {
+                return 10;
+            }
+
+            @Override
+            public net.minecraft.world.item.crafting.Ingredient getRepairIngredient() {
+                return net.minecraft.world.item.Tiers.IRON.getRepairIngredient();
+            }
+        };
+        return new net.minecraft.world.item.HoeItem(material, p);
+    }
+    *///?}
+
+    public static boolean wanted() {
+        return Boolean.getBoolean("harvestsweep.testmods");
+    }
+
+    /** Fabric and NeoForge: plain registry calls. Forge takes blocks and items in their own registry events. */
+    public static void register() {
+        registerBlocks((key, block) -> Registry.register(BuiltInRegistries.BLOCK, key, block));
+        registerItems((key, item) -> Registry.register(BuiltInRegistries.ITEM, key, item));
+    }
+
+    public static void registerBlocks(BiConsumer<ResourceKey<Block>, Block> to) {
+        flax = block(to, "flax", Flax::new, Blocks.WHEAT);
+        herb = block(to, "herb", Herb::new, Blocks.WHEAT);
+        vine = block(to, "vine", Vine::new, Blocks.WHEAT);
+        gourd = block(to, "gourd", Block::new, Blocks.MELON);
+        gourdStem = block(to, "attached_gourd_stem", p -> new Stem(key(Registries.BLOCK, "gourd_stem"), key(Registries.BLOCK, "gourd"),
+            key(Registries.ITEM, "flax_seeds"), BlockTags.SUPPORTS_STEM_CROPS, p), Blocks.ATTACHED_MELON_STEM);
+    }
+
+    public static void registerItems(BiConsumer<ResourceKey<Item>, Item> to) {
+        flaxSeeds = item(to, "flax_seeds", p -> new BlockItem(flax, p));
+        herbItem = item(to, "herb", p -> new BlockItem(herb, p));
+        bronzeHoe = item(to, "bronze_hoe", TestMods::bronze);
+        mythicHoe = item(to, "mythic_hoe", TestMods::mythic);
+        plainHoe = item(to, "plain_stick", Item::new);
     }
 
     /** Ages 0-3 on a property that is not called "age". */
@@ -123,6 +203,13 @@ public final class TestMods {
             super(p);
             registerDefaultState(stateDefinition.any().setValue(AGE, 0));
         }
+
+        //? if <26.3 {
+        /*@Override
+        protected com.mojang.serialization.MapCodec<Herb> codec() {
+            return simpleCodec(Herb::new);
+        }
+        *///?}
 
         @Override
         protected boolean mayPlaceOn(BlockState s, BlockGetter level, BlockPos pos) {

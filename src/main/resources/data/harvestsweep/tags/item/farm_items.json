@@ -1,0 +1,15 @@
+{
+  "values": [
+    "minecraft:wheat",
+    "minecraft:wheat_seeds",
+    "minecraft:carrot",
+    "minecraft:potato",
+    "minecraft:poisonous_potato",
+    "minecraft:beetroot",
+    "minecraft:beetroot_seeds",
+    "minecraft:nether_wart",
+    "minecraft:cocoa_beans",
+    {"id": "#c:crops", "required": false},
+    {"id": "#c:seeds", "required": false}
+  ]
+}

@@ -1,0 +1,21 @@
+modLoader = "javafml"
+loaderVersion = "[0,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "harvestsweep"
+version = "${version}"
+displayName = "${name}"
+authors = "${author}"
+displayURL = "${homepage}"
+logoFile = "assets/harvestsweep/icon.png"
+description = '''${description}'''
+# vanilla clients join a server with Harvest Sweep, and a client with Harvest Sweep joins any server
+displayTest = "IGNORE_ALL_VERSION"
+
+[[dependencies.harvestsweep]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[${mc},${mc_next})"
+ordering = "NONE"
+side = "BOTH"

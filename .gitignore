@@ -20,3 +20,6 @@ dev/icon/frames/
 dev/icon/review/
 dev/icon/.tab
 dev/icon/pose.json
+forge-*/build/
+forge-*/run/
+forge-*/.gradle/

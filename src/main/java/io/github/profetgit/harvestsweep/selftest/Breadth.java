@@ -1,5 +1,6 @@
 package io.github.profetgit.harvestsweep.selftest;
 
+import io.github.profetgit.harvestsweep.platform.Platform;
 import static io.github.profetgit.harvestsweep.selftest.Scenarios.CROP;
 import static io.github.profetgit.harvestsweep.selftest.Scenarios.Y;
 import static io.github.profetgit.harvestsweep.selftest.Scenarios.age;
@@ -22,8 +23,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import net.fabricmc.fabric.api.entity.FakePlayer;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -50,6 +49,7 @@ final class Breadth {
     private static final String[] FAIL = {null};
     private static final AABB ALL = new AABB(-60, Y - 2, -10, 60, Y + 8, 120);
     private static final BlockPos CLICK = new BlockPos(0, Y + 1, 1);
+    private static final String NO_FAKE = "SKIPPED: this loader has no FakePlayer class";
 
     private Breadth() {}
 
@@ -275,24 +275,37 @@ final class Breadth {
             int wheat = ground(l, Items.WHEAT);
             if (wheat < 10 || count(p, Items.WHEAT) != 0) bad.append("wheat on ground ").append(wheat).append(", in inventory ").append(count(p, Items.WHEAT)).append("; ");
             left.addAll(l.getEntitiesOfClass(ItemEntity.class, ALL));
-            FakePlayer fake = FakePlayer.get(l);
-            ItemEntity probe = left.getFirst();
-            int before = probe.getItem().getCount();
-            probe.playerTouch(fake);
-            if (probe.getItem().getCount() != before) bad.append("another player took an owned item at once; ");
+            ServerPlayer fake = Platform.get().testFakePlayer(l);
+            if (fake == null) {
+                SelfTest.record("inventory/owned_item_refuses_others", true, NO_FAKE);
+            } else {
+                ItemEntity probe = left.getFirst();
+                int before = probe.getItem().getCount();
+                probe.playerTouch(fake);
+                if (probe.getItem().getCount() != before) bad.append("another player took an owned item at once; ");
+            }
             FAIL[0] = bad.isEmpty() ? null : bad.toString();
         });
         report(s, "inventory/full_message_and_drops_stay");
+        boolean[] skipped = {false};
         s.waitTicks(48).server(srv -> {
             ServerLevel l = srv.overworld();
-            FakePlayer fake = FakePlayer.get(l);
-            ItemEntity probe = left.getFirst();
-            int before = probe.getItem().getCount();
-            probe.playerTouch(fake);
-            FAIL[0] = probe.getItem().getCount() < before || probe.isRemoved() ? null : "owner not cleared after 48 ticks";
+            ServerPlayer fake = Platform.get().testFakePlayer(l);
+            if (fake == null) {
+                skipped[0] = true;
+            } else {
+                ItemEntity probe = left.getFirst();
+                int before = probe.getItem().getCount();
+                probe.playerTouch(fake);
+                FAIL[0] = probe.getItem().getCount() < before || probe.isRemoved() ? null : "owner not cleared after 48 ticks";
+            }
             reset(srv, false);
         });
-        report(s, "inventory/owner_cleared_after_40_ticks");
+        s.run(mc -> {
+            String f = FAIL[0];
+            FAIL[0] = null;
+            SelfTest.record("inventory/owner_cleared_after_40_ticks", f == null, f != null ? f : skipped[0] ? NO_FAKE : "ok");
+        });
     }
 
     // ---------------------------------------------------------------------------------------------------- tick
@@ -344,7 +357,7 @@ final class Breadth {
     private static void config(Script s) {
         s.server(srv -> {
             StringBuilder bad = new StringBuilder();
-            Path file = FabricLoader.getInstance().getConfigDir().resolve("harvestsweep.json");
+            Path file = Platform.get().configDir().resolve("harvestsweep.json");
             try {
                 Files.writeString(file, "{\"width\":[4,9,0,2,100],\"cooldownTicks\":-5,\"maxCropsPerSweep\":999,\"arcOrigin\":\"banana\",\"yRange\":9,\"durabilityPerSweep\":50}");
                 cmd(srv, "harvestsweep reload");
@@ -421,21 +434,9 @@ final class Breadth {
             Sweeps.finishAll(l);
             if (Sweeps.lastMessage == null || !(Sweeps.lastMessage.getContents() instanceof TranslatableContents tc) || tc.getFallback() == null) bad.append("message has no fallback text; ");
             // fake players: off by default, single only when on
-            Config cfg = Config.get();
-            FakePlayer fake = FakePlayer.get(l);
-            fake.setPos(0.5, Y + 1, -0.5);
-            fake.setGameMode(GameType.SURVIVAL);
-            l.setBlock(CROP, ripeWheat(), 2);
-            fake.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-            if (Hook.decide(fake, l, CROP) != InteractionResult.PASS || age(l, CROP) != 7) bad.append("fake player harvested with fakePlayers off; ");
-            cfg.fakePlayers = true;
-            fresh(l);
-            fake.setItemInHand(InteractionHand.MAIN_HAND, hoe());
-            InteractionResult fr = Hook.decide(fake, l, CROP);
-            Sweeps.finishAll(l);
-            if (!fr.consumesAction() || age(l, CROP) != 0 || age(l, CROP.east()) != 7) bad.append("fake player on: single expected, got ").append(fr).append(" east ").append(age(l, CROP.east())).append("; ");
-            cfg.fakePlayers = false;
-            fake.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            ServerPlayer fake = Platform.get().testFakePlayer(l);
+            if (fake == null) SelfTest.record("feedback/fake_player", true, NO_FAKE);
+            else fakePlayer(l, fake, bad);
             reset(srv, false);
             FAIL[0] = bad.isEmpty() ? null : bad.toString();
         });
@@ -465,6 +466,23 @@ final class Breadth {
             reset(srv, false);
         });
         report(s, "feedback/cooldown_expires");
+    }
+
+    private static void fakePlayer(ServerLevel l, ServerPlayer fake, StringBuilder bad) {
+        Config cfg = Config.get();
+        fake.setPos(0.5, Y + 1, -0.5);
+        fake.setGameMode(GameType.SURVIVAL);
+        l.setBlock(CROP, ripeWheat(), 2);
+        fake.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        if (Hook.decide(fake, l, CROP) != InteractionResult.PASS || age(l, CROP) != 7) bad.append("fake player harvested with fakePlayers off; ");
+        cfg.fakePlayers = true;
+        fresh(l);
+        fake.setItemInHand(InteractionHand.MAIN_HAND, hoe());
+        InteractionResult fr = Hook.decide(fake, l, CROP);
+        Sweeps.finishAll(l);
+        if (!fr.consumesAction() || age(l, CROP) != 0 || age(l, CROP.east()) != 7) bad.append("fake player on: single expected, got ").append(fr).append(" east ").append(age(l, CROP.east())).append("; ");
+        cfg.fakePlayers = false;
+        fake.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
     }
 
     // ---------------------------------------------------------------------------------------------------- perf20

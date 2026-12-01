@@ -1,10 +1,10 @@
 package io.github.profetgit.harvestsweep.harvest;
 
+import io.github.profetgit.harvestsweep.platform.Platform;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -92,14 +92,19 @@ public final class Harvester {
             return Result.of(pre, old);
         }
         if (CropKind.isTall(old)) return cut(level, player, pos, old, tool);
-        if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, old, null)) {
+        if (!Platform.get().beforeBreak(level, player, pos, old)) {
             return Result.of(Outcome.PROTECTED, old);
         }
         // a crop with its own right-click picking is picked its mod's way (it usually keeps the plant and drops the fruit)
         if (CropKind.hasOwnHarvest(old)) {
             Set<ItemEntity> before = new HashSet<>(itemsAround(level, pos));
-            if (old.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)).consumesAction()) {
-                PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, old, null);
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+            //? if >=1.20.5 {
+            boolean used = old.useWithoutItem(level, player, hit).consumesAction();
+            //?} else
+            /*boolean used = old.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction();*/
+            if (used) {
+                Platform.get().afterBreak(level, player, pos, old);
                 // what the plant just dropped goes to the player like any other harvest
                 List<ItemStack> picked = new ArrayList<>();
                 for (ItemEntity e : itemsAround(level, pos)) {
@@ -142,7 +147,7 @@ public final class Harvester {
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, old), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
             5, 0.25, 0.25, 0.25, 0.05);
         level.setBlock(pos, next, Block.UPDATE_ALL);
-        PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, old, null);
+        Platform.get().afterBreak(level, player, pos, old);
         player.awardStat(Stats.BLOCK_MINED.get(old.getBlock()));
         if (!creative) player.causeFoodExhaustion(0.005F);
         drops.removeIf(ItemStack::isEmpty);
@@ -165,10 +170,10 @@ public final class Harvester {
         for (int i = column.size() - 1; i >= 0; i--) {
             BlockPos at = column.get(i);
             BlockState s = level.getBlockState(at);
-            if (!allowed(level, player, at) || !PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, at, s, null)) break;
+            if (!allowed(level, player, at) || !Platform.get().beforeBreak(level, player, at, s)) break;
             if (!creative && dropsEnabled(level)) drops.addAll(Block.getDrops(s, level, at, null, player, tool));
             level.setBlock(at, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, at, s, null);
+            Platform.get().afterBreak(level, player, at, s);
             player.awardStat(Stats.BLOCK_MINED.get(s.getBlock()));
             taken++;
         }

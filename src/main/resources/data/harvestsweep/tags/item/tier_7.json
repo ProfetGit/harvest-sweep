@@ -1,5 +1,8 @@
 {
   "values": [
-    "minecraft:copper_hoe"
+    {
+      "id": "minecraft:copper_hoe",
+      "required": false
+    }
   ]
 }

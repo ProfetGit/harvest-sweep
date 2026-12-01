@@ -1,14 +1,9 @@
 package io.github.profetgit.harvestsweep.sweep;
 
 import io.github.profetgit.harvestsweep.Config;
-import io.github.profetgit.harvestsweep.HarvestSweep;
 import io.github.profetgit.harvestsweep.harvest.CropKind;
-import net.fabricmc.fabric.api.entity.FakePlayer;
-import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import io.github.profetgit.harvestsweep.platform.Platform;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -20,24 +15,17 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * The right-click hook (PRD 5.1). Acts in the main-hand pass only and returns PASS for everything that is not ours, so
+ * The right-click hook (PRD 5.1). A seed or crop in the main hand counts as empty on a crop. Acts in the main-hand pass only and returns PASS for everything that is not ours, so
  * vanilla and other mods keep their behaviour. A vanilla client predicts PASS and then also sends offhand packets: for
  * two ticks after a harvest those are refused.
  */
 public final class Hook {
-    public static final Identifier LATE = HarvestSweep.id("late");
-
     private Hook() {
     }
 
-    public static void register() {
-        UseBlockCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, LATE);
-        UseBlockCallback.EVENT.register(LATE, Hook::onUseBlock);
-        UseItemCallback.EVENT.register(Hook::onUseItem);
-    }
-
-    private static InteractionResult onUseItem(Player player, Level world, InteractionHand hand) {
-        if (hand == InteractionHand.OFF_HAND && player instanceof ServerPlayer sp && world instanceof ServerLevel level && Sweeps.guarded(sp, level.getGameTime())) {
+    public static InteractionResult onUseItem(Player player, Level world, InteractionHand hand) {
+        if (player instanceof ServerPlayer sp && world instanceof ServerLevel level && Sweeps.guarded(sp, level.getGameTime())
+            && (hand == InteractionHand.OFF_HAND || Config.get().farmItems && CropKind.isFarmItem(sp.getMainHandItem()))) {
             resend(sp);
             return InteractionResult.FAIL;
         }
@@ -49,7 +37,7 @@ public final class Hook {
         sp.containerMenu.sendAllDataToRemote();
     }
 
-    static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, BlockHitResult hit) {
+    public static InteractionResult onUseBlock(Player player, Level world, InteractionHand hand, BlockHitResult hit) {
         if (!(player instanceof ServerPlayer sp) || !(world instanceof ServerLevel level)) return InteractionResult.PASS;
         long now = level.getGameTime();
         if (hand == InteractionHand.OFF_HAND) {
@@ -67,7 +55,7 @@ public final class Hook {
         if (sp.isSpectator() || sp.isShiftKeyDown()) return InteractionResult.PASS;
         BlockState st = level.getBlockState(pos);
         Config cfg = Config.get();
-        if (!CropKind.supported(st) || !CropKind.enabled(st, cfg.sugarCane, cfg.cactus, cfg.bamboo, cfg.berries)) return InteractionResult.PASS;
+        if (!CropKind.supported(st) || !CropKind.enabled(st, cfg.sugarCane, cfg.cactus, cfg.bamboo)) return InteractionResult.PASS;
         if (!st.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return InteractionResult.PASS;
         pos = CropKind.anchor(level, pos);
         st = level.getBlockState(pos);
@@ -75,13 +63,17 @@ public final class Hook {
         ItemStack main = sp.getMainHandItem(), off = sp.getOffhandItem();
         InteractionHand hoeHand = null;
         if (Tiers.isHoe(main)) hoeHand = InteractionHand.MAIN_HAND;
-        else if (main.isEmpty() && Tiers.isHoe(off)) hoeHand = InteractionHand.OFF_HAND;
-        else if (!main.isEmpty()) return InteractionResult.PASS;
-        boolean fake = sp instanceof FakePlayer;
+        else if (!CropKind.handFree(main, st, cfg.farmItems)) return InteractionResult.PASS;
+        else if (Tiers.isHoe(off)) hoeHand = InteractionHand.OFF_HAND;
+        boolean fake = Platform.get().isFakePlayer(sp);
         if (fake && !cfg.fakePlayers) return InteractionResult.PASS;
-        if (hoeHand != null && !fake) return cfg.sweep ? Sweeps.sweep(sp, level, hoeHand, pos) : InteractionResult.PASS;
+        InteractionResult result;
+        if (hoeHand != null && !fake) result = cfg.sweep ? Sweeps.sweep(sp, level, hoeHand, pos) : InteractionResult.PASS;
         // an empty hand on a crop with its own picking: its mod does it
-        if (CropKind.hasOwnHarvest(st)) return InteractionResult.PASS;
-        return cfg.single ? Sweeps.single(sp, level, pos) : InteractionResult.PASS;
+        else if (CropKind.hasOwnHarvest(st)) result = InteractionResult.PASS;
+        else result = cfg.single ? Sweeps.single(sp, level, pos) : InteractionResult.PASS;
+        // a client without the mod may have guessed it planted or ate the held item: put its slots right
+        if (result != InteractionResult.PASS && hoeHand != InteractionHand.MAIN_HAND && !main.isEmpty()) resend(sp);
+        return result;
     }
 }

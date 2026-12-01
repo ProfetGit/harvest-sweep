@@ -4,11 +4,7 @@ import io.github.profetgit.harvestsweep.HarvestSweep;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
@@ -19,7 +15,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record Hello(int version) implements CustomPacketPayload {
     public static final int VERSION = 1;
     public static final Type<Hello> TYPE = new Type<>(HarvestSweep.id("hello"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, Hello> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Hello::version, Hello::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Hello> CODEC = StreamCodec.of((buf, h) -> buf.writeVarInt(h.version()), buf -> new Hello(buf.readVarInt()));
     private static final Map<UUID, Integer> MODDED = new ConcurrentHashMap<>();
 
     @Override
@@ -31,11 +27,11 @@ public record Hello(int version) implements CustomPacketPayload {
         return MODDED.containsKey(player);
     }
 
-    public static void register() {
-        PayloadTypeRegistry.serverboundPlay().register(TYPE, CODEC);
-        SweepPayload.register();
-        ConfigPayload.register();
-        ServerPlayNetworking.registerGlobalReceiver(TYPE, (msg, ctx) -> ctx.server().execute(() -> MODDED.put(ctx.player().getUUID(), msg.version())));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> MODDED.remove(handler.getPlayer().getUUID()));
+    public static void received(UUID player, int version) {
+        MODDED.put(player, version);
+    }
+
+    public static void forget(UUID player) {
+        MODDED.remove(player);
     }
 }

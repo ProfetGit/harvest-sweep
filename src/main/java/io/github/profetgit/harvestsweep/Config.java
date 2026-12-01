@@ -1,10 +1,10 @@
 package io.github.profetgit.harvestsweep;
 
+import io.github.profetgit.harvestsweep.platform.Platform;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.fabricmc.loader.api.FabricLoader;
 
 /** config/harvestsweep.json; on a server the server's copy decides. Bad values are clamped and logged. */
 public final class Config {
@@ -27,12 +27,12 @@ public final class Config {
     public int durabilityPerSweep = 1;
     public boolean fakePlayers = false;
     public boolean replantFromInventory = true;
+    /** Seeds and crops in the main hand count as an empty hand on a ripe crop. */
+    public boolean farmItems = true;
     /** Tall plants, cut above their bottom block. Cactus and bamboo take real breaking by hand, so they start off. */
     public boolean sugarCane = true;
     public boolean cactus = false;
     public boolean bamboo = false;
-    /** Sweet berry bushes and cave vines: picked by a hoe sweep. */
-    public boolean berries = true;
     /** "clicked" (the band starts at the clicked crop) or "feet" (it starts in front of the player). */
     public String arcOrigin = "clicked";
     /** Strike window as fractions of the swing length (contact at strikeStart). */
@@ -49,7 +49,7 @@ public final class Config {
     }
 
     public static synchronized void load() {
-        file = FabricLoader.getInstance().getConfigDir().resolve(NAME);
+        file = Platform.get().configDir().resolve(NAME);
         Config c = null;
         try {
             if (Files.isRegularFile(file)) c = GSON.fromJson(Files.readString(file), Config.class);
@@ -112,11 +112,12 @@ public final class Config {
                     case "origin" -> c.arcOrigin = value;
                     case "single" -> c.single = Boolean.parseBoolean(value);
                     case "sweep" -> c.sweep = Boolean.parseBoolean(value);
+                    case "farmItems" -> c.farmItems = Boolean.parseBoolean(value);
                     case "fakePlayers" -> c.fakePlayers = Boolean.parseBoolean(value);
                     case "strikeStart" -> c.strikeStart = Double.parseDouble(value);
                     case "strikeEnd" -> c.strikeEnd = Double.parseDouble(value);
                     default -> {
-                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep fakePlayers strikeStart strikeEnd)";
+                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep farmItems fakePlayers strikeStart strikeEnd)";
                     }
                 }
             }

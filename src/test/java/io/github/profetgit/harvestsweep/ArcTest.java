@@ -59,8 +59,8 @@ class ArcTest {
             List<Arc.Cell> r = Arc.cells(dir, 5, 2, 0, 0, 0, true);
             List<Arc.Cell> l = Arc.cells(dir, 5, 2, 0, 0, 0, false);
             assertEquals(keys(r), keys(l), "same band for dir " + dir);
-            assertEquals(r.getFirst().u(), -l.getFirst().u(), 1e-9, "first cell on opposite sides, dir " + dir);
-            assertTrue(r.getFirst().u() > 0 && r.getLast().u() < 0);
+            assertEquals(r.get(0).u(), -l.get(0).u(), 1e-9, "first cell on opposite sides, dir " + dir);
+            assertTrue(r.get(0).u() > 0 && r.get(r.size() - 1).u() < 0);
         }
     }
 
