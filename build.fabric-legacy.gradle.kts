@@ -51,7 +51,7 @@ java {
 tasks.withType<JavaCompile>().configureEach {
     options.release = javaVer
     options.encoding = "UTF-8"
-    // 1.20.1 has another vertex interface (and an older Iris that is not matched): no AO stand-in there
+    // 1.20.1 has another vertex interface, and its older Iris moves AO into alpha itself: no AO stand-in there
     if (javaVer < 21) exclude("**/client/compat/AoBuffer.java")
 }
 

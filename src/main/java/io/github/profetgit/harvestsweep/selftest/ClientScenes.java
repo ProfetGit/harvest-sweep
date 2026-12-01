@@ -144,7 +144,9 @@ final class ClientScenes {
             s.check("stalks/" + approach + "/" + n + "/no_seedling_under_stalk", mc -> approach.equals("B") || Stalks.seedlingViolations == 0 ? null
                 : Stalks.seedlingViolations + " draws with a block under a falling stalk");
             s.check("stalks/" + approach + "/" + n + "/shader_ids", mc -> {
-                if (approach.equals("B") || !io.github.profetgit.harvestsweep.client.compat.Iris.shaders()) return null;
+                if (approach.equals("B")) return null;
+                if (io.github.profetgit.harvestsweep.client.compat.Iris.broken()) return "shader mod installed, but this version of it is not hooked into";
+                if (!io.github.profetgit.harvestsweep.client.compat.Iris.shaders()) return null;
                 if (io.github.profetgit.harvestsweep.client.compat.Iris.tagged == 0) return "shader pack on, but no crop copy got its block id";
                 return Stalks.shadowDraws > 0 ? null : "shader pack on, but no crop copy was drawn in the shadow pass";
             });

@@ -33,8 +33,11 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import org.joml.Vector3fc;
 //?} else if >=1.21.9 {
-/*import net.minecraft.client.model.geom.builders.UVPair;
+/*import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockModelPart;
@@ -211,7 +214,19 @@ public final class CropDraw {
     void crop(ClientLevel level, BlockState state, BlockPos at, PoseStack ps, int light) {
         Model m = model(state, level, at);
         if (!m.quads.isEmpty() && asBlock(state)) {
-            out.submitMovingBlock(ps, new Moving(level, state, at));
+            // Meshed here, not through submitMovingBlock: Fabric's renderer API draws those in a loop of its own and NeoForge
+            // calls the mesher differently, so a mixin could not put a shader pack's block id on the buffer.
+            Moving moving = new Moving(level, state, at);
+            out.submitCustomGeometry(ps, ItemBlockRenderTypes.getMovingBlockRenderType(state), (pose, vc) -> {
+                BlockRenderDispatcher blocks = Minecraft.getInstance().getBlockRenderer();
+                PoseStack local = new PoseStack();
+                local.last().set(pose);
+                Iris.tagging(state, at);
+                blocks.getModelRenderer().tesselateBlock(moving, blocks.getBlockModel(state).collectParts(RandomSource.create(state.getSeed(at))), state, at, local,
+                    Iris.tag(vc), false, OverlayTexture.NO_OVERLAY);
+                Iris.tagging(null, null);
+                Iris.untag(vc);
+            });
             return;
         }
         if (m.quads.isEmpty()) {
@@ -301,14 +316,16 @@ public final class CropDraw {
         Model m = model(state, level, at);
         BlockRenderDispatcher blocks = Minecraft.getInstance().getBlockRenderer();
         if (!m.quads.isEmpty() && asBlock(state)) {
+            VertexConsumer raw = buffer(ItemBlockRenderTypes.getMovingBlockRenderType(state));
             Iris.tagging(state, at);
-            VertexConsumer vc = Iris.tag(buffer(ItemBlockRenderTypes.getMovingBlockRenderType(state)));
+            VertexConsumer vc = Iris.tag(raw);
             Iris.tagging(null, null);
             // the mesher moves the pose by the block's own offset and leaves it there
             ps.pushPose();
             blocks.getModelRenderer().tesselateBlock(level, blocks.getBlockModel(state), state, at, ps, vc, false, RandomSource.create(), state.getSeed(at),
                 OverlayTexture.NO_OVERLAY);
             ps.popPose();
+            Iris.untag(raw);
             return;
         }
         if (m.quads.isEmpty()) {

@@ -166,6 +166,17 @@
       "packs": [],
       "shaders": true
     },
+    "shaders-old": {
+      "profile": {
+        "1.20.1": "../../../../.cache/studio/clients/HarvestSweep-1.20.1-fabric-shaders"
+      },
+      "mods": [
+        "sodium-*.jar",
+        "iris-*.jar"
+      ],
+      "packs": [],
+      "shaders": true
+    },
     "punchy": {
       "profile": {
         "26.3": "Fabric 26.3"

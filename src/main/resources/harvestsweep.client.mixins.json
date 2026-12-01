@@ -12,7 +12,9 @@
     "IrisShadowRendererMixin",
     "LevelRendererMixin",
     "MovingBlockFeatureRendererMixin",
-    "RenderTypeFeatureRendererMixin"
+    "RenderTypeFeatureRendererMixin",
+    "VertexArrayEmulatedMixin",
+    "VertexArraySeparateMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -19,19 +19,19 @@ public abstract class RenderTypeFeatureRendererMixin {
     }
 }
 //?} else if >=26.1 {
-/*import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+/*import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.profetgit.harvestsweep.client.compat.Iris;
-import net.minecraft.client.renderer.feature.BlockFeatureRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-// Before 26.2 one renderer draws the moving blocks and takes each quad's buffer here.
-@Mixin(BlockFeatureRenderer.class)
+// Before 26.2 the moving blocks' buffers come from here, whether vanilla, Fabric's renderer API (Sodium) or the loader asks
+// (Iris.tag does nothing outside the tesselation of a crop copy).
+@Mixin(MultiBufferSource.BufferSource.class)
 public abstract class RenderTypeFeatureRendererMixin {
-    @ModifyExpressionValue(method = "putBakedQuad", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;getBuffer(Lnet/minecraft/client/renderer/rendertype/RenderType;)Lcom/mojang/blaze3d/vertex/VertexConsumer;"))
-    private static VertexConsumer harvestsweep$tag(VertexConsumer buffer) {
+    @ModifyReturnValue(method = "getBuffer", at = @At("RETURN"))
+    private VertexConsumer harvestsweep$tag(VertexConsumer buffer) {
         return Iris.tag(buffer);
     }
 }
@@ -39,7 +39,7 @@ public abstract class RenderTypeFeatureRendererMixin {
 /*import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 
-// Before 26.1 the buffer is marked where the block is tesselated (MovingBlockFeatureRendererMixin, client/anim/CropDraw).
+// Before 26.1 the buffer is marked where the block is tesselated (client/anim/CropDraw).
 @Mixin(Minecraft.class)
 public abstract class RenderTypeFeatureRendererMixin {
 }

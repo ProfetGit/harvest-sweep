@@ -15,10 +15,13 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Shadow;
 //?}
-//? if <26.1
+//? if <26.2
 /*import net.minecraft.client.renderer.MultiBufferSource;*/
 
-/** Iris draws entity shadows itself, past the vanilla entity submit: the crop copies are added there too. */
+/**
+ * Iris draws entity shadows itself, past the vanilla entity submit: the crop copies are added there too. Its method still takes
+ * a buffer source up to 26.1.2; a handler that doesn't match it crashes the game, {@code require = 0} or not.
+ */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.shadows.ShadowRenderer", remap = false)
 public abstract class IrisShadowRendererMixin {
@@ -28,7 +31,7 @@ public abstract class IrisShadowRendererMixin {
     private SubmitNodeStorage submitNodeStorage;
     //?}
 
-    //? if >=26.1 {
+    //? if >=26.2 {
     @Inject(method = "renderEntities", require = 0, remap = false, at = @At("RETURN"))
     private void harvestsweep$stalkShadows(@Coerce Object level, @Coerce Object dispatcher, PoseStack ps, float delta, @Coerce Object frustum,
                                            double x, double y, double z, CallbackInfoReturnable<Integer> cir) {

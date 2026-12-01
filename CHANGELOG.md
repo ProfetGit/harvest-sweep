@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-01
 
 First release, for Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3 on Fabric, Quilt, Forge and NeoForge.
 
@@ -11,5 +11,6 @@ First release, for Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3 on F
 - Sugar cane is cut above its bottom block; cactus and bamboo can be switched on.
 - Modded hoes, crops and stem fruit work without setup.
 - Players without the mod can join a server that has it.
+- Harvest animations look right with shader packs.
 - Pop or Cut harvest animation, a wide first-person hoe swing and a settings screen.
 - "Clean Sweep" advancement for your first sweep.
