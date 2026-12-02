@@ -130,6 +130,12 @@
     }
   },
   "addons": {
+    "supplementaries": {
+      "jars": [
+        "dev/modjars/moonlight-{mc}-*-neoforge.jar",
+        "dev/modjars/supplementaries-{mc}-*-neoforge.jar"
+      ]
+    },
     "sodium": {
       "profile": {
         "26.3": "Fabric 26.3"

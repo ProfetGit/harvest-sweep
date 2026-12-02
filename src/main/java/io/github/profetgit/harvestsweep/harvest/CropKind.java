@@ -38,6 +38,7 @@ import net.minecraft.world.level.block.VegetationBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
@@ -122,6 +123,20 @@ public final class CropKind {
         return b instanceof SugarCaneBlock || b instanceof CactusBlock || b instanceof BambooStalkBlock;
     }
 
+    /** A crop that grows into a second block (Supplementaries flax): the lower half is the plant, the upper goes with it. */
+    public static boolean isDouble(BlockState s) {
+        return s.getBlock() instanceof CropBlock && s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF);
+    }
+
+    private static boolean isUpper(BlockState s) {
+        return isDouble(s) && s.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER;
+    }
+
+    /** Whether {@code above} is the upper half of the two-block crop {@code lower}. */
+    public static boolean isTopOf(BlockState lower, BlockState above) {
+        return isDouble(lower) && !isUpper(lower) && above.is(lower.getBlock()) && isUpper(above);
+    }
+
     public static Kind kind(BlockState s) {
         return isTall(s) ? Kind.TALL : isFruit(s) ? Kind.FRUIT : Kind.CROP;
     }
@@ -141,6 +156,7 @@ public final class CropKind {
      */
     public static BlockPos anchor(Level level, BlockPos pos) {
         BlockState s = level.getBlockState(pos);
+        if (isUpper(s)) return isTopOf(level.getBlockState(pos.below()), s) ? pos.below() : pos;
         if (!isTall(s)) return pos;
         BlockPos base = pos;
         for (int i = 0; i < MAX_COLUMN && level.getBlockState(base.below()).is(s.getBlock()); i++) base = base.below();
@@ -152,6 +168,7 @@ public final class CropKind {
         BlockState plant = level.getBlockState(cut);
         List<BlockPos> out = new ArrayList<>();
         out.add(cut);
+        if (isTopOf(plant, level.getBlockState(cut.above()))) out.add(cut.above());
         if (!isTall(plant)) return out;
         for (BlockPos p = cut.above(); out.size() < MAX_COLUMN && segment(plant, level.getBlockState(p)); p = p.above()) out.add(p);
         return out;
@@ -167,9 +184,9 @@ public final class CropKind {
         if (s.is(EXCLUDED) || s.is(Blocks.TORCHFLOWER_CROP)) return false;
         // berries: vanilla picks them with a right-click
         if (s.getBlock() instanceof SweetBerryBushBlock || s.getBlock() instanceof CaveVines) return false;
-        if (isTall(s)) return true;
+        if (isTall(s) || isDouble(s)) return true;
         Block b = s.getBlock();
-        // two-block-tall plants: breaking one half without the other loses or doubles drops
+        // other two-block-tall plants: breaking one half without the other loses or doubles drops
         if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return false;
         if (b instanceof CropBlock || b instanceof NetherWartBlock || b instanceof CocoaBlock) return true;
         if (isFruit(s)) return true;
@@ -200,7 +217,7 @@ public final class CropKind {
     }
 
     public static boolean ripe(Level level, BlockPos pos, BlockState s) {
-        if (!supported(s)) return false;
+        if (!supported(s) || isUpper(s)) return false;
         // a tall plant is ripe at the one place it is cut: right above its bottom block
         if (isTall(s)) return level.getBlockState(pos.below()).is(s.getBlock()) && !level.getBlockState(pos.below(2)).is(s.getBlock());
         if (isFruit(s)) return hasAttachedStem(level, pos, s);
@@ -215,7 +232,7 @@ public final class CropKind {
 
     /** The state left behind after harvesting: youngest age, or air for a fruit (its stem stays and straightens). */
     public static BlockState replant(BlockState s) {
-        if (isFruit(s) || isTall(s) || s.is(Blocks.CACTUS_FLOWER)) return Blocks.AIR.defaultBlockState();
+        if (isFruit(s) || isTall(s) || isUpper(s) || s.is(Blocks.CACTUS_FLOWER)) return Blocks.AIR.defaultBlockState();
         IntegerProperty age = ageOf(s);
         return age == null ? s : s.setValue(age, minAge(age));
     }
@@ -243,7 +260,7 @@ public final class CropKind {
 
     /** Dev helper for /harvestsweep grow: the fully grown state of a crop, or null when it is no crop or already ripe. */
     public static BlockState grown(BlockState s) {
-        if (!supported(s) || isFruit(s) || isTall(s)) return null;
+        if (!supported(s) || isFruit(s) || isTall(s) || isDouble(s)) return null;
         IntegerProperty age = ageOf(s);
         if (age == null) return null;
         int max = s.getBlock() instanceof CropBlock c ? c.getMaxAge() : maxAge(age);

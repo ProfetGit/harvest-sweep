@@ -52,6 +52,7 @@ public final class Harvester {
         if (!CropKind.ripe(level, pos, s)) return Outcome.NOT_RIPE;
         if (!s.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return Outcome.NOT_RIPE;
         if (!allowed(level, player, pos)) return Outcome.PROTECTED;
+        if (CropKind.isTopOf(s, level.getBlockState(pos.above())) && !allowed(level, player, pos.above())) return Outcome.PROTECTED;
         if (CropKind.replants(s) && !seedPossible(level, player, s, pos)) return Outcome.NO_SEED;
         return Outcome.OK;
     }
@@ -117,8 +118,11 @@ public final class Harvester {
         }
         boolean creative = player.hasInfiniteMaterials();
         List<ItemStack> drops = new ArrayList<>();
+        BlockState top = level.getBlockState(pos.above());
+        boolean twoHigh = CropKind.isTopOf(old, top);
         if (!creative && dropsEnabled(level)) {
             drops.addAll(Block.getDrops(old, level, pos, null, player, tool));
+            if (twoHigh) drops.addAll(Block.getDrops(top, level, pos.above(), null, player, tool));
         }
         BlockState next = CropKind.replant(old);
         boolean replant = CropKind.replants(old);
@@ -146,7 +150,14 @@ public final class Harvester {
         }
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, old), pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
             5, 0.25, 0.25, 0.25, 0.05);
-        level.setBlock(pos, next, Block.UPDATE_ALL);
+        if (twoHigh) {
+            // the plant first, with no shape updates: either half changing while the other is grown removes it as a break
+            level.setBlock(pos, next, Block.UPDATE_ALL | Block.UPDATE_KNOWN_SHAPE);
+            level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            next.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
+        } else {
+            level.setBlock(pos, next, Block.UPDATE_ALL);
+        }
         Platform.get().afterBreak(level, player, pos, old);
         player.awardStat(Stats.BLOCK_MINED.get(old.getBlock()));
         if (!creative) player.causeFoodExhaustion(0.005F);

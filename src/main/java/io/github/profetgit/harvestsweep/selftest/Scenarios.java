@@ -138,7 +138,7 @@ final class Scenarios {
             stand(player(srv));
         }).waitTicks(60);
         String only = System.getProperty("harvestsweep.selftest.scenes", "all");
-        for (String name : List.of("smoke", "yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20", "modded", "tall")) {
+        for (String name : List.of("smoke", "yield", "spam", "decor", "hands", "perf", "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20", "modded", "tall", "flax")) {
             if (!(only.equals("all") ? !name.equals("smoke") : Arrays.asList(only.split(",")).contains(name))) continue;
             switch (name) {
                 case "smoke" -> smoke(s);
@@ -149,6 +149,7 @@ final class Scenarios {
                 case "perf" -> perf(s);
                 case "crops", "modes", "drops", "inventory", "tick", "config", "feedback", "perf20" -> Breadth.add(s, name);
                 case "modded" -> Modded.add(s);
+                case "flax" -> Flax.add(s);
                 case "tall" -> Plants.add(s);
                 default -> {
                 }

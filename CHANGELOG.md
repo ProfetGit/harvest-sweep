@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 — 2026-12-02
+
+- Two-block-tall modded crops such as Supplementaries flax can now be harvested by hand and swept with a hoe.
+
 ## 1.0.0 — 2026-12-01
 
 First release, for Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3 on Fabric, Quilt, Forge and NeoForge.

@@ -70,7 +70,8 @@ public final class Hook {
         InteractionResult result;
         if (hoeHand != null && !fake) result = cfg.sweep ? Sweeps.sweep(sp, level, hoeHand, pos) : InteractionResult.PASS;
         // an empty hand on a crop with its own picking: its mod does it
-        else if (CropKind.hasOwnHarvest(st)) result = InteractionResult.PASS;
+        // a two-block crop overrides the click only to pass it down to its lower half
+        else if (CropKind.hasOwnHarvest(st) && !CropKind.isDouble(st)) result = InteractionResult.PASS;
         else result = cfg.single ? Sweeps.single(sp, level, pos) : InteractionResult.PASS;
         // a client without the mod may have guessed it planted or ate the held item: put its slots right
         if (result != InteractionResult.PASS && hoeHand != InteractionHand.MAIN_HAND && !main.isEmpty()) resend(sp);

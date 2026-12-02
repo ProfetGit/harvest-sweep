@@ -59,6 +59,8 @@ public final class Stalks {
         /** Melons and pumpkins: they have their own small pop. */
         final boolean fruit;
         final CropKind.Kind kind;
+        /** Two-block crops: both halves move as one column, from the ground. */
+        final boolean twoHigh;
         /** Tall plants: which block of the cut column this is, 0 = lowest. */
         final int segment;
         /** Tall plants: how many blocks of the cut column are above this one. */
@@ -75,6 +77,11 @@ public final class Stalks {
         float revertT0 = Float.NaN, rLean, rDrop, rScale, rRise;
         float lastLean, lastDrop, lastScale, lastRise;
 
+        /** Moves as a column with the other blocks of its plant. */
+        boolean column() {
+            return kind == CropKind.Kind.TALL || twoHigh;
+        }
+
         Stalk(BlockPos pos, BlockState old, BlockState target, int flags, float lx, float lz, CropKind.Kind kind, int segment, int born) {
             this.pos = pos;
             this.old = old;
@@ -83,6 +90,7 @@ public final class Stalks {
             this.lx = lx;
             this.lz = lz;
             this.kind = kind;
+            this.twoHigh = CropKind.isDouble(old);
             this.segment = segment;
             this.fruit = kind == CropKind.Kind.FRUIT;
             this.born = born;
@@ -154,7 +162,7 @@ public final class Stalks {
         ClientLevel level = Minecraft.getInstance().level;
         // the payload arrives before the blocks break, so a tall column can still be read here
         BlockState plant = level == null ? null : level.getBlockState(at);
-        if (plant != null && CropKind.isTall(plant)) {
+        if (plant != null && (CropKind.isTall(plant) || CropKind.isDouble(plant))) {
             List<BlockPos> column = CropKind.column(level, at);
             for (int i = 0; i < column.size(); i++) {
                 PENDING.put(column.get(i).asLong(), new Pending(p, c, ticks + c.tick() + 60, i, column.size() - 1 - i, plant));
@@ -181,7 +189,7 @@ public final class Stalks {
     static void chaff(Minecraft mc, Stalk s) {
         if (mc.options.particles().get() == net.minecraft.server.level.ParticleStatus.MINIMAL) return;
         Vec3 cam = mc.gameRenderer.mainCamera().position();
-        boolean tall = s.kind == CropKind.Kind.TALL;
+        boolean tall = s.column();
         double x = s.pos.getX() + 0.5, y = s.pos.getY() + (tall ? 0.05 : STUB), z = s.pos.getZ() + 0.5;
         if (cam.distanceToSqr(x, y, z) < 2.0) return;
         if (s.segment > 0) return;
@@ -377,7 +385,7 @@ public final class Stalks {
                 if (!s.fruit && !s.popping) chaff(mc, s);
             }
             float t = now - s.t0;
-            boolean tall = s.kind == CropKind.Kind.TALL;
+            boolean tall = s.column();
             // shadows only while the copy still stands where the crop stood: in the air they striped the soil dark
             if (shadowPass && (s.reverting || t - s.delay > Curves.DIP_T)) continue;
             boolean grows = !s.target.isAir();
@@ -399,11 +407,11 @@ public final class Stalks {
                 }
                 float u = Curves.smooth(k);
                 float sc = s.rScale + (1f - s.rScale) * u;
-                if (s.popping && !s.fruit && s.kind != CropKind.Kind.TALL) {
+                if (s.popping && !s.fruit && !tall) {
                     drawUpright(ps, cam, c, level, s, s.old, light, sc, sc, s.rDrop * (1 - u));
                     continue;
                 }
-                if (s.kind == CropKind.Kind.TALL) {
+                if (tall) {
                     drawColumn(ps, cam, c, level, s, light, s.rLean * (1 - u), s.rRise * (1 - u), s.rDrop * (1 - u), sc, 0f);
                     continue;
                 }
@@ -415,7 +423,7 @@ public final class Stalks {
             float delay = s.delay;
             float fallEnd = delay + (popping ? Curves.POP_END : Curves.CUT_END);
             float growStart = popping ? delay + Curves.POP_GROW_START : fallEnd - GROW_OVERLAP;
-            if (tall && !popping) grows = false;
+            if (s.kind == CropKind.Kind.TALL && !popping) grows = false;
             float end = grows ? Math.max(fallEnd, growStart + GROW + HANDOFF) : fallEnd;
             if (s.predicted && !s.confirmed && t >= fallEnd) {
                 // fallen, not yet confirmed by the server: held out of sight until it is (or until it is reverted)
@@ -481,8 +489,8 @@ public final class Stalks {
                 if (t >= fallEnd) continue;
                 Curves.cut(Math.max(0f, t - delay), s.slideMul, POSE);
                 float th = POSE[0], slide = POSE[1], sc = POSE[3];
-                // the cut is a block above the ground, so the column slides down as it goes over
-                float dy = POSE[2] - 0.9f * Math.min(1f, th / Curves.LAND);
+                // a tall plant is cut a block above the ground, so its column slides down as it goes over
+                float dy = POSE[2] - (s.twoHigh ? 0f : 0.9f * Math.min(1f, th / Curves.LAND));
                 s.lastLean = th;
                 s.lastRise = slide;
                 s.lastDrop = dy;
