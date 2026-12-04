@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3 — 2026-12-04
+
+- Farmer's Delight tomato vines: a hoe sweep no longer makes the whole vine vanish and grow back. The vine stays standing and its tomatoes hop off and fly to you.
+- The tomato vine you click no longer flickers.
+
 ## 1.0.1 — 2026-12-02
 
 - Two-block-tall modded crops such as Supplementaries flax can now be harvested by hand and swept with a hoe.

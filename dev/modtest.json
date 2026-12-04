@@ -136,6 +136,11 @@
         "dev/modjars/supplementaries-{mc}-*-neoforge.jar"
       ]
     },
+    "farmersdelight": {
+      "jars": [
+        "dev/modjars/FarmersDelight-{mc}-*.jar"
+      ]
+    },
     "sodium": {
       "profile": {
         "26.3": "Fabric 26.3"

@@ -39,4 +39,15 @@ public abstract class ClientPacketListenerMixin {
     private void harvestsweep$puff(ClientboundLevelParticlesPacket packet, CallbackInfo ci) {
         if (Stalks.replacesPuff(packet.particle(), packet.x(), packet.y(), packet.z())) ci.cancel();
     }
+
+    /** An item picked off an own-harvest vine hops before its pickup flight. */
+    @Inject(method = "handleTakeItemEntity", at = @At(value = "INVOKE", target = ENSURE, shift = At.Shift.AFTER), cancellable = true)
+    private void harvestsweep$take(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
+        if (Stalks.holdTake(packet)) ci.cancel();
+    }
+
+    @Inject(method = "handleRemoveEntities", at = @At(value = "INVOKE", target = ENSURE, shift = At.Shift.AFTER), cancellable = true)
+    private void harvestsweep$remove(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket packet, CallbackInfo ci) {
+        if (Stalks.removeEntities(packet)) ci.cancel();
+    }
 }

@@ -59,6 +59,8 @@ public final class Sweeper {
     private static InteractionHand hand = InteractionHand.MAIN_HAND;
     private static int startTick = Integer.MIN_VALUE / 2, swing, contact, lastStart = Integer.MIN_VALUE / 2, deadline;
     private static boolean predicted, pending;
+    private static BlockPos restorePos;
+    private static BlockState restoreState;
     private static int dir;
     private static boolean fromRight;
 
@@ -74,6 +76,7 @@ public final class Sweeper {
         PRED.clear();
         startTick = lastStart = Integer.MIN_VALUE / 2;
         predicted = pending = false;
+        restorePos = null;
     }
 
     public static int swingTicks(LocalPlayer p, ItemStack hoe) {
@@ -140,9 +143,15 @@ public final class Sweeper {
         for (int i = 0; i < kept.size(); i++) {
             int fire = now + Arc.columnTick(s, cfg.strikeStart(), cfg.strikeEnd(), col[i], columns);
             BlockPos cell = positions.get(i);
+            if (!CropKind.cutByHarvest(level.getBlockState(cell))) continue;
             List<BlockPos> blocks = CropKind.column(level, cell);
             // top first: taking a lower block away first would let the client drop what rests on it
             for (int n = blocks.size() - 1; n >= 0; n--) PRED.add(new Pred(blocks.get(n), cell, n, blocks.size() - 1 - n, fire));
+        }
+        // the click also runs the plant's own pick on this client (age 0 at once); the ack would restore it and the wave pick it again
+        if (!CropKind.cutByHarvest(st)) {
+            restorePos = clicked;
+            restoreState = st;
         }
         begin(hoeHand, s, Arc.contactTick(s, cfg.strikeStart()), true, now);
         dir = d;
@@ -228,8 +237,13 @@ public final class Sweeper {
             return;
         }
         int now = Stalks.ticks();
-        if (PRED.isEmpty() && !pending) return;
         ClientLevel level = mc.level;
+        if (restorePos != null) {
+            // still the click's own tick: the use ran before this, no frame has been drawn with the early pick
+            if (!level.getBlockState(restorePos).equals(restoreState)) level.setBlock(restorePos, restoreState, 2 | 16);
+            restorePos = null;
+        }
+        if (PRED.isEmpty() && !pending) return;
         Iterator<Pred> it = PRED.iterator();
         while (it.hasNext()) {
             Pred pr = it.next();

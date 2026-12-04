@@ -118,6 +118,11 @@ public final class CropKind {
         return OWN_HARVEST.get(s.getBlock().getClass());
     }
 
+    /** Whether a sweep breaks this crop (so the client animates a cut) rather than leaving the plant to its mod's own pick. */
+    public static boolean cutByHarvest(BlockState s) {
+        return !hasOwnHarvest(s) || isDouble(s);
+    }
+
     public static boolean isTall(BlockState s) {
         Block b = s.getBlock();
         return b instanceof SugarCaneBlock || b instanceof CactusBlock || b instanceof BambooStalkBlock;

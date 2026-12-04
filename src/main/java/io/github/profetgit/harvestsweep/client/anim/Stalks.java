@@ -105,6 +105,44 @@ public final class Stalks {
 
     static final Long2ObjectOpenHashMap<Pending> PENDING = new Long2ObjectOpenHashMap<>();
     static final Long2ObjectOpenHashMap<Stalk> LIVE = new Long2ObjectOpenHashMap<>();
+
+    /** An own-harvest vine a sweep will pick: its fruit hops before it flies to the player. The vine itself is never redrawn. */
+    private static final class Fruit {
+        final int expires;
+        final BlockState ripe;
+        boolean popped;
+
+        Fruit(int expires, BlockState ripe) {
+            this.expires = expires;
+            this.ripe = ripe;
+        }
+    }
+
+    private static final class Held {
+        final net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet;
+        final int id, created;
+        final BlockPos pos;
+        final BlockState ripe;
+        double homeX, homeY, homeZ;
+        /** Tick the vine's block turned into its picked look (-1 = not yet), the hop's start tick and the pickup's. */
+        int changed = -1, start = -1, release = Integer.MAX_VALUE;
+
+        Held(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet, BlockPos pos, BlockState ripe, int created) {
+            this.packet = packet;
+            this.id = packet.getItemId();
+            this.pos = pos;
+            this.ripe = ripe;
+            this.created = created;
+        }
+    }
+
+    /** Ticks of hop (up speed 0.24, item gravity 0.04: the top is at 5-6), ticks the section mesh needs after the block update, longest wait for that update. */
+    private static final int HOP_TICKS = 6, MESH_LAG = 2, MAX_WAIT = 8;
+    private static final Long2ObjectOpenHashMap<Fruit> FRUIT = new Long2ObjectOpenHashMap<>();
+    private static final List<Held> HELD = new ArrayList<>();
+    private static boolean releasing;
+    /** Items whose pickup particle runs, by id: the tick their entity goes. */
+    private static final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap DONE = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
     static final BlockPos.MutableBlockPos MP = new BlockPos.MutableBlockPos();
     static final Quaternionf Q = new Quaternionf();
     static boolean applying;
@@ -115,7 +153,10 @@ public final class Stalks {
     static boolean muted;
 
     /** Dev counters for the tests: stalks started, finished, and the client tick the first one started on. */
-    public static int started, finished, drawn;
+    public static int started, finished, drawn, fruitPops, fruitFlights, hopsOnRipe, pickupGaps;
+    /** Test probe: ticks from a hop's start to its pickup. */
+    public static final List<Integer> releasedAt = new ArrayList<>();
+    public static final List<Double> releaseVy = new ArrayList<>();
     public static int firstStartTick = -1, lastFinishTick = -1, lastPayloadCells;
     public static final List<Integer> START_TICKS = new ArrayList<>();
     /** Nanoseconds spent in submit and tick since the last read. */
@@ -147,6 +188,9 @@ public final class Stalks {
     public static void reset() {
         PENDING.clear();
         LIVE.clear();
+        FRUIT.clear();
+        HELD.clear();
+        DONE.clear();
     }
 
     /** A sweep started on the server: its crops will turn into seedlings, each on its own tick. */
@@ -162,6 +206,10 @@ public final class Stalks {
         ClientLevel level = Minecraft.getInstance().level;
         // the payload arrives before the blocks break, so a tall column can still be read here
         BlockState plant = level == null ? null : level.getBlockState(at);
+        if (plant != null && !CropKind.cutByHarvest(plant)) {
+            FRUIT.put(at.asLong(), new Fruit(ticks + c.tick() + 60, plant));
+            return;
+        }
         if (plant != null && (CropKind.isTall(plant) || CropKind.isDouble(plant))) {
             List<BlockPos> column = CropKind.column(level, at);
             for (int i = 0; i < column.size(); i++) {
@@ -311,11 +359,16 @@ public final class Stalks {
             if (mc.level == null) {
                 PENDING.clear();
                 LIVE.clear();
+                FRUIT.clear();
+                HELD.clear();
+        DONE.clear();
                 return;
             }
             if (mc.isPaused()) return;
             ticks++;
             Sweeper.tick(mc);
+            if (!FRUIT.isEmpty()) FRUIT.values().removeIf(f -> ticks > f.expires);
+            if (!HELD.isEmpty() || !DONE.isEmpty()) releaseHeld(mc);
             if (!PENDING.isEmpty()) PENDING.values().removeIf(p -> ticks > p.expires);
             if (LIVE.isEmpty()) return;
             for (Stalk s : new ArrayList<>(LIVE.values())) {
@@ -329,6 +382,137 @@ public final class Stalks {
             }
         } finally {
             spentNanos += System.nanoTime() - t0;
+        }
+    }
+
+    /**
+     * The take packet of an item a sweep just picked off an own-harvest vine: the item hops up first and the pickup flight
+     * starts HOP_TICKS later from where it got to. True = held.
+     */
+    public static boolean holdTake(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p) {
+        if (releasing || FRUIT.isEmpty()) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !(mc.level.getEntity(p.getItemId()) instanceof net.minecraft.world.entity.item.ItemEntity e)) return false;
+        BlockPos pos = BlockPos.containing(e.getX(), e.getY(), e.getZ());
+        Fruit f = FRUIT.get(pos.asLong());
+        if (f == null || ticks > f.expires) return false;
+        Held h = new Held(p, pos, f.ripe, ticks);
+        h.homeX = e.getX();
+        h.homeY = e.getY();
+        h.homeZ = e.getZ();
+        // out of sight in the soil until the vine looks picked
+        moveItem(e, h.homeX, h.homeY - 0.6, h.homeZ);
+        e.setNoGravity(true);
+        e.setDeltaMovement(0, 0, 0);
+        HELD.add(h);
+        return true;
+    }
+
+    /**
+     * The hop starts once the vine looks picked (its block update plus the mesh rebuild), so the vine never shows its fruit
+     * and the hopping one together; the item waits inside the vine until then.
+     */
+    private static void releaseHeld(Minecraft mc) {
+        for (Held h : new ArrayList<>(HELD)) {
+            if (h.start < 0) {
+                if (h.changed < 0 && !mc.level.getBlockState(h.pos).equals(h.ripe)) h.changed = ticks;
+                boolean timeout = ticks - h.created >= MAX_WAIT;
+                if (h.changed >= 0 && ticks - h.changed >= MESH_LAG || timeout) startHop(mc, h, timeout && h.changed < 0);
+            }
+            if (ticks < h.release) continue;
+            HELD.remove(h);
+            if (mc.level == null) continue;
+            if (mc.getConnection() != null && mc.level.getEntity(h.id) != null) {
+                fruitFlights++;
+                releasedAt.add(ticks - h.start);
+                releaseVy.add(mc.level.getEntity(h.id).getDeltaMovement().y);
+                releasing = true;
+                try {
+                    // amount 0: the pickup particle starts, but the entity is not taken away with it (the particle only
+                    // shows from the next tick on); it goes a tick later, once the particle draws the fruit
+                    mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(h.id, h.packet.getPlayerId(), 0));
+                } finally {
+                    releasing = false;
+                }
+                DONE.put(h.id, ticks + 1);
+            }
+            // never leave the item behind: the server removed it long ago
+            else if (mc.level.getEntity(h.id) != null) mc.level.removeEntity(h.id, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        }
+        for (int id : DONE.keySet().toIntArray()) {
+            if (ticks < DONE.get(id)) continue;
+            DONE.remove(id);
+            if (mc.level.getEntity(id) == null) pickupGaps++;
+            else mc.level.removeEntity(id, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        }
+    }
+
+    private static void moveItem(net.minecraft.world.entity.Entity e, double x, double y, double z) {
+        //? if >=1.21.11 {
+        e.snapTo(x, y, z);
+        //?} else
+        /*e.moveTo(x, y, z);*/
+    }
+
+    private static void startHop(Minecraft mc, Held h, boolean stillRipe) {
+        h.start = ticks;
+        h.release = ticks + HOP_TICKS;
+        if (stillRipe) hopsOnRipe++;
+        if (mc.level.getEntity(h.id) instanceof net.minecraft.world.entity.item.ItemEntity e) {
+            RandomSource r = mc.level.getRandom();
+            moveItem(e, h.homeX, h.homeY, h.homeZ);
+            e.setNoGravity(false);
+            e.setDeltaMovement((r.nextDouble() - 0.5) * 0.06, 0.24, (r.nextDouble() - 0.5) * 0.06);
+        }
+        Fruit f = FRUIT.get(h.pos.asLong());
+        if (f != null && !f.popped) {
+            f.popped = true;
+            fruitPops++;
+            fruitBurst(mc, h.pos, mc.level.getBlockState(h.pos));
+        }
+    }
+
+    /** The server removes an item in the tick it spawned it: the ones whose pickup is held stay until it has flown. True = handled here. */
+    public static boolean removeEntities(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket p) {
+        if (HELD.isEmpty()) return false;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return false;
+        //? if >=26.3 {
+        var ids = p.entityIds();
+        //?} else
+        /*var ids = p.getEntityIds();*/
+        boolean any = false;
+        for (Held h : HELD) if (ids.contains(h.id)) any = true;
+        if (!any) return false;
+        for (int i = 0; i < ids.size(); i++) {
+            int id = ids.getInt(i);
+            boolean held = false;
+            for (Held h : HELD) if (h.id == id) held = true;
+            if (!held) mc.level.removeEntity(id, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        }
+        return true;
+    }
+
+    /** A small puff and a few dark leaf bits where a vine's fruit leaves it, none close to the camera. */
+    private static void fruitBurst(Minecraft mc, BlockPos pos, BlockState vine) {
+        ParticleStatus amount = mc.options.particles().get();
+        double x = pos.getX() + 0.5, y = pos.getY() + 0.8, z = pos.getZ() + 0.5;
+        if (amount == ParticleStatus.MINIMAL || mc.gameRenderer.mainCamera().position().distanceToSqr(x, y, z) < 2.0) return;
+        net.minecraft.client.particle.Particle puff = mc.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.SMALL_GUST, x, y, z, 0, 0, 0);
+        if (puff != null) puff.setLifetime(5);
+        net.minecraft.core.particles.BlockParticleOption o = new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, vine);
+        RandomSource r = mc.level.getRandom();
+        int n = amount == ParticleStatus.DECREASED ? 2 : 5;
+        double turn = r.nextDouble() * Math.PI * 2;
+        for (int i = 0; i < n; i++) {
+            double a = turn + i * Math.PI * 2 / n;
+            double out = 0.05 + r.nextDouble() * 0.03;
+            net.minecraft.client.particle.Particle pa = mc.particleEngine.createParticle(o, x + Math.cos(a) * 0.2, y + (r.nextDouble() - 0.5) * 0.3, z + Math.sin(a) * 0.2, 0, 0, 0);
+            if (pa != null) {
+                pa.setParticleSpeed(Math.cos(a) * out, 0.05 + r.nextDouble() * 0.04, Math.sin(a) * out);
+                pa.scale(0.5f + r.nextFloat() * 0.2f);
+                pa.setLifetime(6 + r.nextInt(4));
+            }
         }
     }
 
