@@ -175,7 +175,11 @@ public final class Sweeps {
             return InteractionResult.CONSUME;
         }
         deliver(level, p, pos, r, true);
+        //? if <26.4 {
         level.playSound(null, pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+        //?} else {
+        /*r.old().getSounds(level).breakSound().ifPresent(s -> level.playSound(null, pos, s.value(), SoundSource.BLOCKS, 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F));
+        *///?}
         breakSounds++;
         level.gameEvent(p, GameEvent.BLOCK_DESTROY, Vec3.atCenterOf(pos));
         gameEvents++;
@@ -332,7 +336,11 @@ public final class Sweeps {
                     harvestedTotal++;
                     if (deliver(level, p, c.pos, r, here)) w.full = true;
                     if (w.broken++ % 3 == 0) {
+                        //? if <26.4 {
                         level.playSound(null, c.pos, r.old().getSoundType().getBreakSound(), SoundSource.BLOCKS, 0.7F, 0.85F + 0.05F * w.broken);
+                        //?} else {
+                        /*r.old().getSounds(level).breakSound().ifPresent(s -> level.playSound(null, c.pos, s.value(), SoundSource.BLOCKS, 0.7F, 0.85F + 0.05F * w.broken));
+                        *///?}
                         breakSounds++;
                     }
                 }

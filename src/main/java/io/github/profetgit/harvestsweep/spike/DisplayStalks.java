@@ -87,11 +87,16 @@ public final class DisplayStalks {
     private static void run(ServerLevel l, String c) {
         var s = l.getServer();
         String full = "execute in " + l.dimension().identifier() + " run " + c;
+        //? if >=26.4 {
+        /*// 26.4: Commands keeps no dispatcher; a failing command is logged by the game itself
+        s.getCommands().performPrefixedCommand(s.createCommandSourceStack().withSuppressedOutput(), full);
+        *///?} else {
         try {
             s.getCommands().getDispatcher().execute(full, s.createCommandSourceStack().withSuppressedOutput());
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
             if (failures++ < 3) io.github.profetgit.harvestsweep.HarvestSweep.LOG.warn("DisplayStalks command failed: {} <- {}", e.getMessage(), full);
         }
+        //?}
     }
 
     private static String transform(float angle, float lx, float lz, float drop, float scale) {

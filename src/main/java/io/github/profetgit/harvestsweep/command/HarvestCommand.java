@@ -19,7 +19,11 @@ public final class HarvestCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
+        //? if <26.4 {
         d.register(Commands.literal("harvestsweep").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+        //?} else {
+        /*d.register(Commands.literal("harvestsweep").requires(Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS))
+        *///?}
             .then(Commands.literal("reload").executes(c -> {
                 Config.load();
                 return say(c.getSource(), "Config reloaded");
