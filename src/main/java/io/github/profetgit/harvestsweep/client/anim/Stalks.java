@@ -129,7 +129,11 @@ public final class Stalks {
 
         Held(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet, BlockPos pos, BlockState ripe, int created) {
             this.packet = packet;
+            //? if <26.4 {
             this.id = packet.getItemId();
+            //?} else {
+            /*this.id = packet.itemId();
+            *///?}
             this.pos = pos;
             this.ripe = ripe;
             this.created = created;
@@ -392,7 +396,11 @@ public final class Stalks {
     public static boolean holdTake(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket p) {
         if (releasing || FRUIT.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
+        //? if <26.4 {
         if (mc.level == null || !(mc.level.getEntity(p.getItemId()) instanceof net.minecraft.world.entity.item.ItemEntity e)) return false;
+        //?} else {
+        /*if (mc.level == null || !(mc.level.getEntity(p.itemId()) instanceof net.minecraft.world.entity.item.ItemEntity e)) return false;
+        *///?}
         BlockPos pos = BlockPos.containing(e.getX(), e.getY(), e.getZ());
         Fruit f = FRUIT.get(pos.asLong());
         if (f == null || ticks > f.expires) return false;
@@ -430,7 +438,11 @@ public final class Stalks {
                 try {
                     // amount 0: the pickup particle starts, but the entity is not taken away with it (the particle only
                     // shows from the next tick on); it goes a tick later, once the particle draws the fruit
+                    //? if <26.4 {
                     mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(h.id, h.packet.getPlayerId(), 0));
+                    //?} else {
+                    /*mc.getConnection().handleTakeItemEntity(new net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket(h.id, h.packet.playerId(), 0));
+                    *///?}
                 } finally {
                     releasing = false;
                 }
