@@ -80,9 +80,16 @@
           ],
           "loader": [
             "neoforge",
-            "forge",
-            "quilt"
+            "forge"
           ],
+          "scenes": "smoke"
+        },
+        {
+          "mc": [
+            "1.21.1",
+            "1.20.1"
+          ],
+          "loader": "quilt",
           "scenes": "smoke"
         }
       ]
@@ -109,9 +116,16 @@
           ],
           "loader": [
             "neoforge",
-            "forge",
-            "quilt"
+            "forge"
           ],
+          "scenes": "smoke"
+        },
+        {
+          "mc": [
+            "1.21.1",
+            "1.20.1"
+          ],
+          "loader": "quilt",
           "scenes": "smoke"
         }
       ]
