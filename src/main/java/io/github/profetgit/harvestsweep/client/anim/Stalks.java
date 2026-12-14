@@ -59,7 +59,7 @@ public final class Stalks {
         /** Melons and pumpkins: they have their own small pop. */
         final boolean fruit;
         final CropKind.Kind kind;
-        /** Two-block crops: both halves move as one column, from the ground. */
+        /** Two-block and stacked crops: all blocks move as one column, from the ground. */
         final boolean twoHigh;
         /** Tall plants: which block of the cut column this is, 0 = lowest. */
         final int segment;
@@ -90,7 +90,7 @@ public final class Stalks {
             this.lx = lx;
             this.lz = lz;
             this.kind = kind;
-            this.twoHigh = CropKind.isDouble(old);
+            this.twoHigh = CropKind.isDouble(old) || CropKind.isStacked(old);
             this.segment = segment;
             this.fruit = kind == CropKind.Kind.FRUIT;
             this.born = born;
@@ -210,7 +210,7 @@ public final class Stalks {
             FRUIT.put(at.asLong(), new Fruit(ticks + c.tick() + 60, plant));
             return;
         }
-        if (plant != null && (CropKind.isTall(plant) || CropKind.isDouble(plant))) {
+        if (plant != null && (CropKind.isTall(plant) || CropKind.isDouble(plant) || CropKind.isStacked(plant))) {
             List<BlockPos> column = CropKind.column(level, at);
             for (int i = 0; i < column.size(); i++) {
                 PENDING.put(column.get(i).asLong(), new Pending(p, c, ticks + c.tick() + 60, i, column.size() - 1 - i, plant));
@@ -293,7 +293,12 @@ public final class Stalks {
 
     /** The block steps aside for its copy. */
     private static void hide(ClientLevel level, Stalk st) {
-        applyReal(level, st, Blocks.AIR.defaultBlockState());
+        applyReal(level, st, gap(st));
+    }
+
+    /** What shows where a copy stands in: air, or the water of a waterlogged crop. */
+    private static BlockState gap(Stalk st) {
+        return st.old.getFluidState().createLegacyBlock();
     }
 
     /** ClientLevel.setServerVerifiedBlockState, before it applies: true = held (the stalk shows instead). */
@@ -628,7 +633,7 @@ public final class Stalks {
                 done.add(s);
                 continue;
             }
-            if (!shadowPass && t < fallEnd && !s.applied && !level.getBlockState(s.pos).isAir()) seedlingViolations++;
+            if (!shadowPass && t < fallEnd && !s.applied && level.getBlockState(s.pos) != gap(s)) seedlingViolations++;
             // the seedling grows in out of the stubble
             if (grows && t >= growStart) {
                 float g = Math.min(1f, (t - growStart) / GROW);

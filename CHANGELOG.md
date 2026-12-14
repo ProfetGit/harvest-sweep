@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 — 2026-12-14
+
+- Minecraft 26.4 on Fabric, Quilt, Forge and NeoForge.
+- Kaleidoscope Cookery Refabricated (1.21.1 Fabric): rice now harvests and replants as one plant and keeps its water. Tomatoes are picked the mod's own way and the plant stays.
+
 ## 1.0.3 — 2026-12-04
 
 - Farmer's Delight tomato vines: a hoe sweep no longer makes the whole vine vanish and grow back. The vine stays standing and its tomatoes hop off and fly to you.

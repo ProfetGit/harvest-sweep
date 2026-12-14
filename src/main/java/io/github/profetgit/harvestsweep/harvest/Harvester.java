@@ -52,7 +52,7 @@ public final class Harvester {
         if (!CropKind.ripe(level, pos, s)) return Outcome.NOT_RIPE;
         if (!s.getBlock().requiredFeatures().isSubsetOf(level.enabledFeatures())) return Outcome.NOT_RIPE;
         if (!allowed(level, player, pos)) return Outcome.PROTECTED;
-        if (CropKind.isTopOf(s, level.getBlockState(pos.above())) && !allowed(level, player, pos.above())) return Outcome.PROTECTED;
+        if (!CropKind.isTall(s) && !CropKind.column(level, pos).stream().allMatch(at -> allowed(level, player, at))) return Outcome.PROTECTED;
         if (CropKind.replants(s) && !seedPossible(level, player, s, pos)) return Outcome.NO_SEED;
         return Outcome.OK;
     }
@@ -101,7 +101,8 @@ public final class Harvester {
             Set<ItemEntity> before = new HashSet<>(itemsAround(level, pos));
             BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
             //? if >=1.20.5 {
-            boolean used = old.useWithoutItem(level, player, hit).consumesAction();
+            boolean used = old.useWithoutItem(level, player, hit).consumesAction()
+                || old.is(CropKind.OWN_PICK) && old.useItemOn(player.getMainHandItem(), level, player, net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction();
             //?} else
             /*boolean used = old.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, hit).consumesAction();*/
             if (used) {

@@ -141,6 +141,12 @@
         "dev/modjars/FarmersDelight-{mc}-*.jar"
       ]
     },
+    "kaleidoscope": {
+      "jars": [
+        "dev/modjars/kaleidoscope-{mc}-*.jar",
+        "dev/modjars/forgeconfigapiport-{mc}-*.jar"
+      ]
+    },
     "sodium": {
       "profile": {
         "26.3": "Fabric 26.3"

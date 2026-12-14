@@ -52,6 +52,8 @@ import net.minecraft.world.phys.BlockHitResult;
 public final class CropKind {
     public static final TagKey<Block> HARVESTABLE = TagKey.create(Registries.BLOCK, HarvestSweep.id("harvestable"));
     public static final TagKey<Block> EXCLUDED = TagKey.create(Registries.BLOCK, HarvestSweep.id("excluded"));
+    /** Crops whose mod picks them from the use-with-item click, which the method check below can't tell apart. */
+    public static final TagKey<Block> OWN_PICK = TagKey.create(Registries.BLOCK, HarvestSweep.id("own_pick"));
     public static final TagKey<Item> FARM_ITEMS = TagKey.create(Registries.ITEM, HarvestSweep.id("farm_items"));
 
     public enum Kind { CROP, FRUIT, TALL }
@@ -115,7 +117,7 @@ public final class CropKind {
 
     /** A crop whose own mod picks it with a right-click (regrowing vines and bushes): that click is left to the mod. */
     public static boolean hasOwnHarvest(BlockState s) {
-        return OWN_HARVEST.get(s.getBlock().getClass());
+        return !isStacked(s) && (s.is(OWN_PICK) || OWN_HARVEST.get(s.getBlock().getClass()));
     }
 
     /** Whether a sweep breaks this crop (so the client animates a cut) rather than leaving the plant to its mod's own pick. */
@@ -131,6 +133,18 @@ public final class CropKind {
     /** A crop that grows into a second block (Supplementaries flax): the lower half is the plant, the upper goes with it. */
     public static boolean isDouble(BlockState s) {
         return s.getBlock() instanceof CropBlock && s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF);
+    }
+
+    /** A crop stacked over several blocks, numbered from the bottom by {@code location} (Kaleidoscope Cookery rice). */
+    public static boolean isStacked(BlockState s) {
+        return s.getBlock() instanceof CropBlock && location(s) >= 0;
+    }
+
+    private static int location(BlockState s) {
+        for (Property<?> p : s.getProperties()) {
+            if (p instanceof IntegerProperty ip && p.getName().equals("location")) return s.getValue(ip);
+        }
+        return -1;
     }
 
     private static boolean isUpper(BlockState s) {
@@ -162,6 +176,10 @@ public final class CropKind {
     public static BlockPos anchor(Level level, BlockPos pos) {
         BlockState s = level.getBlockState(pos);
         if (isUpper(s)) return isTopOf(level.getBlockState(pos.below()), s) ? pos.below() : pos;
+        if (isStacked(s)) {
+            BlockPos base = pos.below(location(s));
+            return level.getBlockState(base).is(s.getBlock()) ? base : pos;
+        }
         if (!isTall(s)) return pos;
         BlockPos base = pos;
         for (int i = 0; i < MAX_COLUMN && level.getBlockState(base.below()).is(s.getBlock()); i++) base = base.below();
@@ -174,6 +192,9 @@ public final class CropKind {
         List<BlockPos> out = new ArrayList<>();
         out.add(cut);
         if (isTopOf(plant, level.getBlockState(cut.above()))) out.add(cut.above());
+        if (isStacked(plant)) {
+            for (BlockPos p = cut.above(); level.getBlockState(p).is(plant.getBlock()) && location(level.getBlockState(p)) == out.size(); p = p.above()) out.add(p);
+        }
         if (!isTall(plant)) return out;
         for (BlockPos p = cut.above(); out.size() < MAX_COLUMN && segment(plant, level.getBlockState(p)); p = p.above()) out.add(p);
         return out;
@@ -222,7 +243,7 @@ public final class CropKind {
     }
 
     public static boolean ripe(Level level, BlockPos pos, BlockState s) {
-        if (!supported(s) || isUpper(s)) return false;
+        if (!supported(s) || isUpper(s) || isStacked(s) && location(s) > 0) return false;
         // a tall plant is ripe at the one place it is cut: right above its bottom block
         if (isTall(s)) return level.getBlockState(pos.below()).is(s.getBlock()) && !level.getBlockState(pos.below(2)).is(s.getBlock());
         if (isFruit(s)) return hasAttachedStem(level, pos, s);
