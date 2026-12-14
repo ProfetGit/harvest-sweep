@@ -29,14 +29,31 @@ public final class HarvestCommand {
                 return say(c.getSource(), "Config reloaded");
             }))
             .then(Commands.literal("tune")
-                .then(Commands.argument("key", StringArgumentType.word())
-                    .then(Commands.argument("value", StringArgumentType.word()).executes(c -> {
+                .then(Commands.argument("key", word())
+                    .then(Commands.argument("value", word()).executes(c -> {
                         String err = Config.tune(StringArgumentType.getString(c, "key"), StringArgumentType.getString(c, "value"));
                         return say(c.getSource(), err == null ? "Set " + StringArgumentType.getString(c, "key") + " = " + StringArgumentType.getString(c, "value") : err);
                     }))))
             .then(Commands.literal("grow")
                 .executes(c -> grow(c.getSource(), 5))
-                .then(Commands.argument("radius", IntegerArgumentType.integer(1, 32)).executes(c -> grow(c.getSource(), IntegerArgumentType.getInteger(c, "radius"))))));
+                .then(Commands.argument("radius", radius()).executes(c -> grow(c.getSource(), IntegerArgumentType.getInteger(c, "radius"))))));
+    }
+
+    // 26.4 refuses brigadier's own argument types: it has its own wrappers
+    private static com.mojang.brigadier.arguments.ArgumentType<String> word() {
+        //? if <26.4 {
+        return StringArgumentType.word();
+        //?} else {
+        /*return net.minecraft.commands.arguments.StringArgument.word();
+        *///?}
+    }
+
+    private static com.mojang.brigadier.arguments.ArgumentType<Integer> radius() {
+        //? if <26.4 {
+        return IntegerArgumentType.integer(1, 32);
+        //?} else {
+        /*return net.minecraft.commands.arguments.IntegerArgument.integer(1, 32);
+        *///?}
     }
 
     private static int say(CommandSourceStack src, String text) {
