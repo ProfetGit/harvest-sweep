@@ -2,6 +2,7 @@ package io.github.profetgit.harvestsweep.client.anim;
 
 import io.github.profetgit.harvestsweep.client.ClientConfig;
 import io.github.profetgit.harvestsweep.client.Synced;
+import io.github.profetgit.harvestsweep.client.compat.BetterCombat;
 import io.github.profetgit.harvestsweep.harvest.CropKind;
 import io.github.profetgit.harvestsweep.net.ConfigPayload;
 import io.github.profetgit.harvestsweep.net.SweepPayload;
@@ -196,6 +197,9 @@ public final class Sweeper {
         lastStart = now;
         predicted = pred;
         lastSwing = s;
+        Minecraft mc = Minecraft.getInstance();
+        // in first person the wide hoe swing is the animation; Better Combat would draw a second hoe over it
+        if (mc.player != null && !(mc.options.getCameraType().isFirstPerson() && posing())) BetterCombat.sweep(mc.player, h == InteractionHand.MAIN_HAND, c);
     }
 
     /** A sweep payload arrived: the sweeper's own client confirms or starts it late; everyone else's only feeds the stalks. */
@@ -203,6 +207,7 @@ public final class Sweeper {
         Minecraft mc = Minecraft.getInstance();
         // a hand pick never swings the hoe pose: it only feeds the crop's animation
         if (p.single() || mc.player == null || p.sweeper() != mc.player.getId()) {
+            if (!p.single() && mc.level != null && (mc.player == null || p.sweeper() != mc.player.getId())) BetterCombat.sweep(mc.level.getEntity(p.sweeper()), p.mainHand(), p.contact());
             Stalks.registerAll(p);
             return;
         }

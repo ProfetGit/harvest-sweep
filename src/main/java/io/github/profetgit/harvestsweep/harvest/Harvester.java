@@ -12,6 +12,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
@@ -114,6 +115,7 @@ public final class Harvester {
                     picked.add(e.getItem().copy());
                     e.discard();
                 }
+                if (!player.hasInfiniteMaterials()) xp(level, pos);
                 return new Result(Outcome.OK, picked, old);
             }
         }
@@ -162,8 +164,22 @@ public final class Harvester {
         Platform.get().afterBreak(level, player, pos, old);
         player.awardStat(Stats.BLOCK_MINED.get(old.getBlock()));
         if (!creative) player.causeFoodExhaustion(0.005F);
+        if (!creative && replant && dropsEnabled(level)) {
+            // where a break gives its XP: other mods hook in here (Experienced Crops)
+            //? if <26.4 {
+            old.spawnAfterBreak(level, pos, tool, true);
+            //?} else
+            /*old.spawnAfterBreak(level, pos, tool, true, player);*/
+            xp(level, pos);
+        }
         drops.removeIf(ItemStack::isEmpty);
         return new Result(Outcome.OK, drops, old);
+    }
+
+    /** The mod's own XP. Replanted crops only: a melon or sugar cane could be placed and cut again for endless XP. */
+    private static void xp(ServerLevel level, BlockPos pos) {
+        var cfg = io.github.profetgit.harvestsweep.Config.get();
+        if (cfg.cropXp && dropsEnabled(level) && level.getRandom().nextInt(100) < cfg.xpChance) ExperienceOrb.award(level, Vec3.atCenterOf(pos), cfg.xpAmount);
     }
 
     private static List<ItemEntity> itemsAround(ServerLevel level, BlockPos pos) {

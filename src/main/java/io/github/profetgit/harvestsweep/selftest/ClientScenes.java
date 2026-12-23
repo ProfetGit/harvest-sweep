@@ -38,8 +38,8 @@ final class ClientScenes {
 
     static void append(Script s, String only) {
         List<String> want = Arrays.asList(only.split(","));
-        for (String name : List.of("stalks", "popstalks", "plants", "single", "ui", "beat", "cutlab")) {
-            if (!(only.equals("all") && !name.equals("cutlab") || want.contains(name))) continue;
+        for (String name : List.of("stalks", "popstalks", "plants", "single", "ui", "beat", "combat", "cutlab")) {
+            if (!(only.equals("all") && !name.equals("cutlab") && !name.equals("combat") || want.contains(name))) continue;
             switch (name) {
                 case "stalks" -> stalks(s, "cut");
                 case "popstalks" -> stalks(s, "pop");
@@ -47,6 +47,7 @@ final class ClientScenes {
                 case "single" -> single(s);
                 case "ui" -> ui(s);
                 case "beat" -> beat(s);
+                case "combat" -> combat(s);
                 case "cutlab" -> cutlab(s);
                 default -> {
                 }
@@ -255,6 +256,30 @@ final class ClientScenes {
             });
         }
         s.run(mc -> ClientConfig.get().harvestAnimation = new ClientConfig().harvestAnimation);
+    }
+
+    // ---------------------------------------------------------------------------------------------------- combat
+
+    /** Third-person sweeps with Better Combat installed (addon bettercombat): without and with its body animation. */
+    private static void combat(Script s) {
+        for (boolean on : new boolean[] {false, true}) {
+            s.server(srv -> {
+                Scenarios.cmd(srv, "time set 6000");
+                arm(Scenarios.player(srv), srv.overworld());
+                Scenarios.ripeField(srv.overworld(), Scenarios.ripeWheat());
+            }).waitTicks(40).run(mc -> {
+                io.github.profetgit.harvestsweep.client.compat.BetterCombat.enabled = on;
+                io.github.profetgit.harvestsweep.client.compat.BetterCombat.played = 0;
+                mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+                aim(mc, CLICK);
+            }).waitTicks(10).capture("combat_" + (on ? "after" : "before"), 60);
+            s.run(ClientScenes::click).waitTicks(45).check("combat/" + (on ? "slash_played" : "off"), mc -> {
+                int n = io.github.profetgit.harvestsweep.client.compat.BetterCombat.played;
+                if (!io.github.profetgit.harvestsweep.client.compat.BetterCombat.present()) return "Better Combat not found";
+                return n == (on ? 1 : 0) ? null : "played " + n;
+            });
+        }
+        s.run(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
     }
 
     // ---------------------------------------------------------------------------------------------------- ui

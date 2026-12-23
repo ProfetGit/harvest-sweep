@@ -210,6 +210,16 @@
         "punchy-*.jar"
       ],
       "packs": []
+    },
+    "bettercombat": {
+      "jars": [
+        "dev/modjars/bettercombat-{mc}-*.jar", "dev/modjars/playeranim-{mc}-*.jar", "dev/modjars/cloth-{mc}-*.jar"
+      ]
+    },
+    "experiencedcrops": {
+      "jars": [
+        "dev/modjars/experiencedcrops-{mc}.jar"
+      ]
     }
   },
   "select": {
@@ -227,7 +237,24 @@
       "src/main/resources/assets/harvestsweep/lang/en_us.json": [
         "ui"
       ],
-      "src/main/resources/harvestsweep.mixins.json": []
+      "src/main/resources/harvestsweep.mixins.json": [],
+      "src/main/java/io/github/profetgit/harvestsweep/harvest/Harvester.java": [
+        "yield",
+        "crops",
+        "drops",
+        "perf",
+        "perf20",
+        "modded",
+        "inventory"
+      ],
+      "src/main/java/io/github/profetgit/harvestsweep/client/compat/BetterCombat.java": [],
+      "src/main/java/io/github/profetgit/harvestsweep/client/anim/Sweeper.java": [
+        "stalks",
+        "popstalks",
+        "plants",
+        "single",
+        "beat"
+      ]
     }
   }
 }

@@ -31,6 +31,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -254,6 +255,34 @@ final class Breadth {
             FAIL[0] = bad.isEmpty() ? null : bad.toString();
         });
         report(s, "drops/block_drops_off");
+        s.server(srv -> {
+            ServerLevel l = srv.overworld();
+            StringBuilder bad = new StringBuilder();
+            // another mod's crop XP (addon experiencedcrops) comes on top of ours
+            boolean other = Platform.get().isModLoaded("experienced_crops");
+            Config cfg = Config.get();
+            for (boolean on : new boolean[] {false, true}) {
+                cfg.cropXp = on;
+                cfg.xpChance = 100;
+                cfg.xpAmount = 3;
+                for (boolean hoe : new boolean[] {false, true}) {
+                    reset(srv, hoe);
+                    fresh(l);
+                    l.getEntitiesOfClass(ExperienceOrb.class, ALL).forEach(ExperienceOrb::discard);
+                    Hook.decide(player(srv), l, hoe ? CLICK : CROP);
+                    Sweeps.finishAll(l);
+                    int orbs = l.getEntitiesOfClass(ExperienceOrb.class, ALL).size();
+                    if (orbs > 0 != (on || other)) bad.append("xp ").append(on).append(hoe ? " sweep: " : " hand: ").append(orbs).append(" orbs; ");
+                }
+            }
+            l.getEntitiesOfClass(ExperienceOrb.class, ALL).forEach(ExperienceOrb::discard);
+            cfg.cropXp = false;
+            cfg.xpChance = 50;
+            cfg.xpAmount = 1;
+            reset(srv, false);
+            FAIL[0] = bad.isEmpty() ? null : bad.toString();
+        });
+        report(s, Platform.get().isModLoaded("experienced_crops") ? "drops/xp_with_experienced_crops" : "drops/xp");
     }
 
     // ---------------------------------------------------------------------------------------------------- inventory

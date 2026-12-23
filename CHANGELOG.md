@@ -1,9 +1,12 @@
 # Changelog
 
-## 1.0.6 — 2026-12-23
+## 1.0.7 — 2026-12-23
 
 - Minecraft 26.4.1 on Fabric, NeoForge and Forge.
 - New setting "No crop trampling": switch it on and players and mobs no longer ruin farmland by landing on it. Off by default, as in vanilla.
+- New setting "XP from crops": harvested crops can drop XP, with your own chance and amount. Off by default.
+- Works with Experienced Crops: its XP now drops when you harvest with a right-click or a hoe sweep.
+- Works with Better Combat: a hoe sweep now swings your whole body in third person, and other players see it too.
 
 ## 1.0.4 — 2026-12-14
 

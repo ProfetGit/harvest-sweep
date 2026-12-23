@@ -35,6 +35,10 @@ public final class Config {
     public boolean bamboo = false;
     /** On: nothing tramples farmland, players or mobs. Off: vanilla. */
     public boolean noTrample = false;
+    /** Harvested crops drop XP orbs: chance in percent and amount per crop. Vanilla crops give none, so it starts off. */
+    public boolean cropXp = false;
+    public int xpChance = 50;
+    public int xpAmount = 1;
     /** "clicked" (the band starts at the clicked crop) or "feet" (it starts in front of the player). */
     public String arcOrigin = "clicked";
     /** Strike window as fractions of the swing length (contact at strikeStart). */
@@ -90,6 +94,8 @@ public final class Config {
         }
         yRange = Math.clamp(yRange, 0, 3);
         cooldownTicks = Math.clamp(cooldownTicks, 0, 200);
+        xpChance = Math.clamp(xpChance, 1, 100);
+        xpAmount = Math.clamp(xpAmount, 1, 20);
         durabilityPerSweep = Math.clamp(durabilityPerSweep, 0, 10);
         if (!"clicked".equals(arcOrigin) && !"feet".equals(arcOrigin)) arcOrigin = "clicked";
         strikeStart = Math.clamp(strikeStart, 0.1, 0.9);
@@ -116,11 +122,14 @@ public final class Config {
                     case "sweep" -> c.sweep = Boolean.parseBoolean(value);
                     case "farmItems" -> c.farmItems = Boolean.parseBoolean(value);
                     case "noTrample" -> c.noTrample = Boolean.parseBoolean(value);
+                    case "cropXp" -> c.cropXp = Boolean.parseBoolean(value);
+                    case "xpChance" -> c.xpChance = Integer.parseInt(value);
+                    case "xpAmount" -> c.xpAmount = Integer.parseInt(value);
                     case "fakePlayers" -> c.fakePlayers = Boolean.parseBoolean(value);
                     case "strikeStart" -> c.strikeStart = Double.parseDouble(value);
                     case "strikeEnd" -> c.strikeEnd = Double.parseDouble(value);
                     default -> {
-                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep farmItems noTrample fakePlayers strikeStart strikeEnd)";
+                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep farmItems noTrample cropXp xpChance xpAmount fakePlayers strikeStart strikeEnd)";
                     }
                 }
             }
