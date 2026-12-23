@@ -5,7 +5,7 @@
 <a href="https://ko-fi.com/profetgit"><img src="https://raw.githubusercontent.com/ProfetGit/assets/main/buttons/kofi.webp" alt="Ko-fi" width="23.96%"></a>
 </p>
 
-![Fabric, Quilt, Forge and NeoForge. Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2 and 26.3.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/tags-aba49c24.webp)
+![Fabric, Quilt, Forge and NeoForge. Minecraft 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/tags-966da908.webp)
 
 ![Right-click a crop with a hoe: a whole band is picked and replanted.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/hero.webp)
 
@@ -17,7 +17,9 @@
 
 ![Sugar cane too: the bottom block stays and regrows.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/cane.webp)
 
-![Unripe crops stay. Modded crops too.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/also.webp)
+![In vanilla, jumping on a field ruins your crops. Optional: switch on No crop trampling and the field stays whole.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/trample.webp)
+
+![Unripe crops always stay. Modded crops work too. With Experienced Crops, XP still drops.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/also-7d9faf06.webp)
 
 ![Server friendly](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/desc/title-server-friendly.webp)
 
@@ -25,7 +27,7 @@
 
 ![Settings](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/desc/title-settings.webp)
 
-![The settings screen: sweep sizes, Pop or Cut animation. Optional: cactus and bamboo.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/settings.webp)
+![The settings screen: sweep sizes, Pop or Cut animation. Optional: XP from crops, no crop trampling, cactus and bamboo.](https://raw.githubusercontent.com/ProfetGit/harvest-sweep/main/docs/page/settings-88c82502.webp)
 
 **Install:** put the jar in the **mods** folder. Fabric and Quilt also need [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api).
 

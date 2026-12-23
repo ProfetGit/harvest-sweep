@@ -2,7 +2,7 @@
 
 **One swing, and the whole strip is picked and replanted.**
 
-Harvest Sweep is a mod for **Minecraft Java 26.3, 26.2, 26.1.2, 1.21.11, 1.21.1 and 1.20.1** on **Fabric, Quilt, NeoForge and Forge**. The server does the harvesting, so friends can join without installing it.
+Harvest Sweep is a mod for **Minecraft Java 26.4.1, 26.4, 26.3, 26.2, 26.1.2, 1.21.11, 1.21.1 and 1.20.1** on **Fabric, Quilt, NeoForge and Forge**. The server does the harvesting, so friends can join without installing it.
 
 ## How to use
 
@@ -38,7 +38,9 @@ Harvest Sweep is a mod for **Minecraft Java 26.3, 26.2, 26.1.2, 1.21.11, 1.21.1 
 Open the **Profet Mods** screen from the copper golem button in the Game Menu, or from Mod Menu (optional).
 
 - **Look** (your own game): harvest animation (Pop, Cut or Off), pop strength, pop sound, wide hoe swing.
-- **Harvesting** (singleplayer or when you host): hoe sweep, hand picking, crops in hand, seeds from inventory, sugar cane, cactus, bamboo, where the sweep starts (at the aimed crop or at your feet), pause between swings, hoe wear per swing, step height.
+- **Harvesting** (singleplayer or when you host): hoe sweep, hand picking, crops in hand, seeds from inventory, sugar cane, cactus, bamboo, no crop trampling, XP from crops (with its chance and amount), where the sweep starts (at the aimed crop or at your feet), pause between swings, hoe wear per swing, step height.
+- **No crop trampling** (off by default): players and mobs can't ruin farmland by jumping on it.
+- **XP from crops** (off by default): replanted crops drop XP when you harvest them with a right-click or a sweep.
 - **Hoe reach:** width and depth for every hoe.
 
 On a dedicated server these rules are in `config/harvestsweep.json`. Operators apply changes with `/harvestsweep reload`, or change a single value with `/harvestsweep tune <key> <value>`.
@@ -48,6 +50,11 @@ On a dedicated server these rules are in `config/harvestsweep.json`. Operators a
 - **Modded hoes** sweep at the size of the material they are made of.
 - **Modded crops** that grow like crops work without setup, and so do modded stem fruit. Crops their own mod picks with a right-click keep that behaviour. Two-block-tall crops are left alone.
 - Pack makers can force a crop in or out with the `#harvestsweep:harvestable` and `#harvestsweep:excluded` block tags, and set a hoe's size with the `#harvestsweep:tier_1` to `tier_7` item tags (1 wood, 2 stone, 3 iron, 4 diamond, 5 netherite, 6 gold, 7 copper).
+
+## Works with
+
+- **Better Combat:** a hoe sweep swings your whole body in third person.
+- **Experienced Crops:** its XP drops when you harvest with a right-click or a sweep.
 
 ## Installation
 

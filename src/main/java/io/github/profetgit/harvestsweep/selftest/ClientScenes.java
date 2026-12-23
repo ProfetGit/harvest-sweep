@@ -308,6 +308,13 @@ final class ClientScenes {
 
     /** The settings page on the shared screen: rows, previews at fixed moments, a change that saves and reaches the server. */
     private static void ui(Script s) {
+        // the page picture of the newest rows (dev/page/settings-screen.png)
+        s.run(mc -> mc.gui.setScreen(io.github.profetgit.profetsettings.ProfetSettings.screen(null, "harvestsweep"))).waitTicks(20)
+            .run(mc -> hub(mc).debugRevealRow("noTrample")).waitTicks(4).run(mc -> {
+                int[] p = hub(mc).debugPoint("cropXp", -1f);
+                hub(mc).debugHover(p[0], p[1]);
+            }).waitTicks(12);
+        shot(s, "ui-page");
         s.server(srv -> arm(Scenarios.player(srv), srv.overworld())).waitTicks(10);
         preview(s, "harvestAnimation", "harvest", "", 0, 650, 850, 880, 920, 950, 980, 1010, 1040, 1080, 1150, 1250, 2600, 3150);
         s.run(mc -> ClientConfig.get().harvestAnimation = "cut");
