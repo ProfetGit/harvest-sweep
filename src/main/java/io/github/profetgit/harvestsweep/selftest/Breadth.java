@@ -390,6 +390,24 @@ final class Breadth {
             FAIL[0] = bad.isEmpty() ? null : bad.toString();
         });
         report(s, "config/clamp_reload_merge");
+        s.server(srv -> {
+            ServerLevel l = srv.overworld();
+            StringBuilder bad = new StringBuilder();
+            BlockPos at = new BlockPos(6, 101, -4);
+            BlockState before = l.getBlockState(at);
+            if (Config.get().noTrample) bad.append("not off by default; ");
+            for (boolean on : new boolean[] {true, false}) {
+                cmd(srv, "harvestsweep tune noTrample " + on);
+                l.setBlock(at, Blocks.FARMLAND.defaultBlockState(), 2);
+                // far enough that vanilla's roll always tramples, short enough not to hurt
+                Blocks.FARMLAND.fallOn(l, l.getBlockState(at), at, player(srv), 2);
+                boolean trampled = !l.getBlockState(at).is(Blocks.FARMLAND);
+                if (trampled == on) bad.append("option ").append(on).append(", trampled ").append(trampled).append("; ");
+            }
+            l.setBlock(at, before, 2);
+            FAIL[0] = bad.isEmpty() ? null : bad.toString();
+        });
+        report(s, "config/no_trample");
     }
 
     // ---------------------------------------------------------------------------------------------------- feedback

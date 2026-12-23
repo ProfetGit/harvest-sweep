@@ -82,6 +82,7 @@ public final class HarvestSettings {
             rule("sugarCane", c -> c.sugarCane, (c, v) -> c.sugarCane = v),
             rule("cactus", c -> c.cactus, (c, v) -> c.cactus = v),
             rule("bamboo", c -> c.bamboo, (c, v) -> c.bamboo = v),
+            rule("noTrample", c -> c.noTrample, (c, v) -> c.noTrample = v),
             Setting.choice("arcOrigin", t("setting.arcOrigin"), t("setting.arcOrigin.desc"), new String[] {t("origin.clicked"), t("origin.feet")},
                 () -> "feet".equals(Config.get().arcOrigin) ? 1 : 0, i -> Config.get().arcOrigin = i == 1 ? "feet" : "clicked", 0).preview("origin"),
             number("cooldown", 0, 40, c -> c.cooldownTicks, (c, v) -> c.cooldownTicks = v).format(v -> String.format(java.util.Locale.ROOT, "%.2fs", v / 20f)),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6 — 2026-12-23
+
+- Minecraft 26.4.1 on Fabric, NeoForge and Forge.
+- New setting "No crop trampling": switch it on and players and mobs no longer ruin farmland by landing on it. Off by default, as in vanilla.
+
 ## 1.0.4 — 2026-12-14
 
 - Minecraft 26.4 on Fabric, Quilt, Forge and NeoForge.

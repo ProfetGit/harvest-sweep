@@ -34,6 +34,8 @@
   "harvestsweep.setting.cactus.desc": "Cut cactus too, leaving the bottom block to grow back",
   "harvestsweep.setting.bamboo": "Bamboo",
   "harvestsweep.setting.bamboo.desc": "Cut bamboo too, leaving the bottom block to grow back",
+  "harvestsweep.setting.noTrample": "No crop trampling",
+  "harvestsweep.setting.noTrample.desc": "Players and mobs can't ruin farmland by jumping on it",
   "harvestsweep.setting.arcOrigin": "Sweep starts",
   "harvestsweep.setting.arcOrigin.desc": "Aimed crop: the sweep begins where you click. Your feet: it always begins right in front of you.",
   "harvestsweep.origin.clicked": "Aimed crop",

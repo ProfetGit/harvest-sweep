@@ -52,7 +52,7 @@
       "unit": [],
       "jobs": [
         {
-          "mc": "26.4",
+          "mc": "26.4.1",
           "loader": "fabric",
           "scenes": "smoke"
         }
@@ -60,12 +60,13 @@
     },
     "full": {
       "unit": [
-        ":26.4-fabric:test"
+        ":26.4.1-fabric:test"
       ],
       "jobs": [
         {
           "mc": [
-            "26.4",
+            "26.4.1",
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -74,7 +75,8 @@
         },
         {
           "mc": [
-            "26.4",
+            "26.4.1",
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -86,6 +88,7 @@
         },
         {
           "mc": [
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -96,12 +99,13 @@
     },
     "release": {
       "unit": [
-        ":26.4-fabric:test"
+        ":26.4.1-fabric:test"
       ],
       "jobs": [
         {
           "mc": [
-            "26.4",
+            "26.4.1",
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -110,7 +114,8 @@
         },
         {
           "mc": [
-            "26.4",
+            "26.4.1",
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -122,6 +127,7 @@
         },
         {
           "mc": [
+            "26.3",
             "1.21.1",
             "1.20.1"
           ],
@@ -204,6 +210,24 @@
         "punchy-*.jar"
       ],
       "packs": []
+    }
+  },
+  "select": {
+    "scenes": {
+      "src/main/java/io/github/profetgit/harvestsweep/mixin/FarmlandBlockMixin.java": [
+        "config"
+      ],
+      "src/main/java/io/github/profetgit/harvestsweep/Config.java": [
+        "config",
+        "hands"
+      ],
+      "src/main/java/io/github/profetgit/harvestsweep/client/ui/HarvestSettings.java": [
+        "ui"
+      ],
+      "src/main/resources/assets/harvestsweep/lang/en_us.json": [
+        "ui"
+      ],
+      "src/main/resources/harvestsweep.mixins.json": []
     }
   }
 }

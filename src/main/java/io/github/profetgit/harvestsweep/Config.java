@@ -33,6 +33,8 @@ public final class Config {
     public boolean sugarCane = true;
     public boolean cactus = false;
     public boolean bamboo = false;
+    /** On: nothing tramples farmland, players or mobs. Off: vanilla. */
+    public boolean noTrample = false;
     /** "clicked" (the band starts at the clicked crop) or "feet" (it starts in front of the player). */
     public String arcOrigin = "clicked";
     /** Strike window as fractions of the swing length (contact at strikeStart). */
@@ -113,11 +115,12 @@ public final class Config {
                     case "single" -> c.single = Boolean.parseBoolean(value);
                     case "sweep" -> c.sweep = Boolean.parseBoolean(value);
                     case "farmItems" -> c.farmItems = Boolean.parseBoolean(value);
+                    case "noTrample" -> c.noTrample = Boolean.parseBoolean(value);
                     case "fakePlayers" -> c.fakePlayers = Boolean.parseBoolean(value);
                     case "strikeStart" -> c.strikeStart = Double.parseDouble(value);
                     case "strikeEnd" -> c.strikeEnd = Double.parseDouble(value);
                     default -> {
-                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep farmItems fakePlayers strikeStart strikeEnd)";
+                        return "unknown key (width.N depth.N cooldown yRange durability origin single sweep farmItems noTrample fakePlayers strikeStart strikeEnd)";
                     }
                 }
             }
